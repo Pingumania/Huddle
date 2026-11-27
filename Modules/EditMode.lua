@@ -2,6 +2,106 @@ local _, ns = ...
 
 local MEDIA_MENU_HEIGHT = 300
 local SETTING_KINDS = { toggle = 'Checkbox', slider = 'Slider', header = 'Divider' }
+local CYCLE_KEY = 'TAB'
+
+local hovered = {}
+local muted = {}
+local hooked = {}
+local active
+local keyFrame = CreateFrame('Frame')
+keyFrame:Hide()
+keyFrame:EnableKeyboard(true)
+
+local function SelectionArea(selection)
+	local scale = selection:GetEffectiveScale()
+	return selection:GetWidth() * selection:GetHeight() * scale * scale
+end
+
+local function IsSmaller(a, b)
+	local areaA, areaB = SelectionArea(a), SelectionArea(b)
+	if areaA == areaB then
+		return tostring(a) < tostring(b)
+	end
+	return areaA < areaB
+end
+
+local function Unmute()
+	for selection in next, muted do
+		selection:EnableMouse(true)
+	end
+	table.wipe(muted)
+	active = nil
+end
+
+local function OnSelectionLeave(self)
+	if self == active then
+		Unmute()
+	end
+end
+
+local function CycleHovered()
+	table.wipe(hovered)
+
+	local showHighlighted = EditModeSystemSelectionBaseMixin.ShowHighlighted
+	local frame = EnumerateFrames()
+	while frame do
+		if frame.ShowHighlighted == showHighlighted and frame:IsVisible() and frame:IsMouseOver() then
+			table.insert(hovered, frame)
+		end
+		frame = EnumerateFrames(frame)
+	end
+
+	if #hovered < 2 then return end
+
+	table.sort(hovered, IsSmaller)
+
+	local nextIndex = 1
+	for index, selection in ipairs(hovered) do
+		if selection == active then
+			nextIndex = index % #hovered + 1
+		end
+	end
+	active = hovered[nextIndex]
+
+	for _, selection in ipairs(hovered) do
+		if not hooked[selection] then
+			hooked[selection] = true
+			selection:HookScript('OnLeave', OnSelectionLeave)
+		end
+
+		if selection == active then
+			muted[selection] = nil
+			selection:EnableMouse(true)
+		else
+			muted[selection] = true
+			selection:EnableMouse(false)
+		end
+	end
+end
+
+keyFrame:SetScript('OnKeyDown', function(self, key)
+	if InCombatLockdown() then
+		self:Hide()
+		return
+	end
+
+	self:SetPropagateKeyboardInput(key ~= CYCLE_KEY)
+
+	if key == CYCLE_KEY then
+		CycleHovered()
+	end
+end)
+
+if EditModeManagerFrame then
+	EventRegistry:RegisterCallback('EditMode.Enter', function()
+		keyFrame:SetPropagateKeyboardInput(true)
+		keyFrame:Show()
+	end, 'HuddleEditModeSelections')
+	EventRegistry:RegisterCallback('EditMode.Exit', function()
+		keyFrame:Hide()
+		Unmute()
+	end, 'HuddleEditModeSelections')
+end
 
 local function MediaValues(mediaType)
 	local values = {}
