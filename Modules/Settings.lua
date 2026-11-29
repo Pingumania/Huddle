@@ -1874,6 +1874,155 @@ function ns:CreateSlider(parent, minValue, maxValue, valueStep, getValue, setVal
 	return slider
 end
 
+--[[ namespace:CreateAnchorPicker(_parent_, _getValue_, _setValue_, _minValue_, _maxValue_) ![](https://img.shields.io/badge/function-blue)
+Creates an anchor control: a 3x3 grid of anchor points, the selected point's name, and X and Y
+steppers with a number field each. `getValue` returns `point, x, y`; `setValue(point, x, y)` stores
+them. X and Y are clamped to `minValue`..`maxValue`.
+
+The picker carries `Refresh()`, for pushing an externally changed value back into it.
+
+Usage:
+```lua
+local picker = namespace:CreateAnchorPicker(row, function()
+	return db.point, db.x, db.y
+end, function(point, x, y)
+	db.point, db.x, db.y = point, x, y
+end, -500, 500)
+picker:SetPoint('TOPLEFT', 300, -6)
+```
+--]]
+local ANCHOR_POINTS = {
+	'TOPLEFT', 'TOP', 'TOPRIGHT',
+	'LEFT', 'CENTER', 'RIGHT',
+	'BOTTOMLEFT', 'BOTTOM', 'BOTTOMRIGHT',
+}
+local ANCHOR_GRID_SIZE = 64
+local ANCHOR_GRID_MARGIN = 8
+local ANCHOR_DOT_SIZE = 12
+local ANCHOR_DOT_INSET = 12
+local ANCHOR_DOT_STEP = 20
+local ANCHOR_DOT_ALPHA = 0.55
+local ANCHOR_TEXT_GAP = 16
+local ANCHOR_AXIS_WIDTH = 112
+local ANCHOR_AXIS_GAP = 6
+local ANCHOR_STEPPER_GAP = 4
+local ANCHOR_INPUT_WIDTH = 44
+local ANCHOR_PICKER_WIDTH = ANCHOR_GRID_SIZE + ANCHOR_TEXT_GAP + 2 * ANCHOR_AXIS_WIDTH
+
+function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue)
+	ns:ArgCheck(getValue, 2, 'function')
+	ns:ArgCheck(setValue, 3, 'function')
+	ns:ArgCheck(minValue, 4, 'number')
+	ns:ArgCheck(maxValue, 5, 'number')
+
+	local picker = CreateFrame('Frame', nil, parent)
+	picker:SetSize(ANCHOR_PICKER_WIDTH, ANCHOR_GRID_SIZE)
+
+	local grid = picker:CreateTexture(nil, 'BORDER')
+	grid:SetAtlas('options_frame_child')
+	grid:SetTextureSliceMargins(ANCHOR_GRID_MARGIN, ANCHOR_GRID_MARGIN, ANCHOR_GRID_MARGIN, ANCHOR_GRID_MARGIN)
+	grid:SetPoint('TOPLEFT')
+	grid:SetSize(ANCHOR_GRID_SIZE, ANCHOR_GRID_SIZE)
+
+	picker.Point = picker:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
+	picker.Point:SetPoint('TOPLEFT', grid, 'TOPRIGHT', ANCHOR_TEXT_GAP, -2)
+
+	local function Commit(point, x, y)
+		local currentPoint, currentX, currentY = getValue()
+
+		x = math.min(maxValue, math.max(minValue, x or currentX))
+		y = math.min(maxValue, math.max(minValue, y or currentY))
+		setValue(point or currentPoint, x, y)
+		picker:Refresh()
+	end
+
+	local function Step(button)
+		local _, x, y = getValue()
+
+		if button.axis == 1 then
+			Commit(nil, x + button.delta)
+		else
+			Commit(nil, nil, y + button.delta)
+		end
+	end
+
+	local dots = {}
+	local dot
+
+	for index, point in ipairs(ANCHOR_POINTS) do
+		dot = CreateFrame('Button', nil, picker)
+		dot:SetSize(ANCHOR_DOT_SIZE, ANCHOR_DOT_SIZE)
+		dot:SetPoint('CENTER', grid, 'TOPLEFT', ANCHOR_DOT_INSET + ((index - 1) % 3) * ANCHOR_DOT_STEP,
+			-ANCHOR_DOT_INSET - math.floor((index - 1) / 3) * ANCHOR_DOT_STEP)
+		dot:SetHighlightAtlas('common-radiobutton-dot', 'ADD')
+		dot:SetScript('OnClick', function()
+			Commit(point)
+		end)
+		dot.point = point
+		dots[index] = dot
+	end
+
+	local inputs = {}
+	local label, back, forward, input
+
+	for axis = 1, 2 do
+		label = picker:CreateFontString(nil, 'OVERLAY', 'GameFontNormal')
+		label:SetPoint('TOPLEFT', picker.Point, 'BOTTOMLEFT', (axis - 1) * ANCHOR_AXIS_WIDTH, -ANCHOR_AXIS_GAP - 4)
+		label:SetText(axis == 1 and 'X' or 'Y')
+
+		input = ns:CreateEditBox(picker, function()
+			return tostring((select(axis + 1, getValue())))
+		end, function(text)
+			local value = tonumber(text)
+
+			if value then
+				Commit(nil, axis == 1 and value or nil, axis == 2 and value or nil)
+			else
+				picker:Refresh()
+			end
+		end)
+		input:SetSize(ANCHOR_INPUT_WIDTH, SLIDER_INPUT_HEIGHT)
+		input:SetJustifyH('CENTER')
+		input:SetTextInsets(0, SLIDER_INPUT_INSET, SLIDER_INPUT_TEXT_TOP, 0)
+
+		back = CreateFrame('Button', nil, picker)
+		back:SetSize(11, 19)
+		back:SetNormalAtlas('Minimal_SliderBar_Button_Left')
+		back:SetPoint('LEFT', label, 'RIGHT', ANCHOR_STEPPER_GAP, 0)
+		input:SetPoint('LEFT', back, 'RIGHT', ANCHOR_STEPPER_GAP + 4, 0)
+
+		forward = CreateFrame('Button', nil, picker)
+		forward:SetSize(9, 18)
+		forward:SetNormalAtlas('Minimal_SliderBar_Button_Right')
+		forward:SetPoint('LEFT', input, 'RIGHT', ANCHOR_STEPPER_GAP, 0)
+
+		back.axis, back.delta = axis, -1
+		back:SetScript('OnClick', Step)
+		forward.axis, forward.delta = axis, 1
+		forward:SetScript('OnClick', Step)
+
+		inputs[axis] = input
+	end
+
+	function picker:Refresh()
+		local point = getValue()
+
+		self.Point:SetText(point)
+
+		for _, button in ipairs(dots) do
+			button:SetNormalAtlas(button.point == point and 'common-radiobutton-dot' or 'common-dropdown-tickradial')
+			button:GetNormalTexture():SetAlpha(button.point == point and 1 or ANCHOR_DOT_ALPHA)
+		end
+
+		inputs[1]:Refresh()
+		inputs[2]:Refresh()
+	end
+
+	picker:Refresh()
+
+	return picker
+end
+
 --[[ namespace:CreateDropdown(_parent_, _options_, _getValue_, _setValue_[, _initializeItem_]) ![](https://img.shields.io/badge/function-blue)
 Creates a native dropdown-with-steppers (Blizzard's own `SettingsDropdownWithButtonsTemplate`, the same
 widget `Settings.CreateDropdown` rows use). `options` is an array of `{value = ..., label = ...}` tables.
