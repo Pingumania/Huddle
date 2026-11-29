@@ -2191,7 +2191,8 @@ list - the `Options_List_Active`/`Options_List_Hover` atlases behind a `GameFont
 label.
 
 `onClick` is called with the button when it is clicked. The button carries `SetSelected(selected)`,
-which the caller uses to clear the previously selected row.
+which the caller uses to clear the previously selected row, and `SetDot(r, g, b)`, which shows a
+`namespace:CreateDot` at the right end of the row. `SetDot()` without a color hides it.
 
 Usage:
 ```lua
@@ -2241,6 +2242,24 @@ function ns:CreateCategoryButton(parent, label, onClick)
 	function button:SetSelected(selected)
 		self.selected = selected
 		self:UpdateState()
+	end
+
+	function button:SetDot(r, g, b)
+		if not r then
+			if self.Dot then
+				self.Dot:Hide()
+			end
+
+			return
+		end
+
+		if not self.Dot then
+			self.Dot = ns:CreateDot(self, r, g, b)
+			self.Dot:SetPoint('RIGHT', -CATEGORY_LABEL_INSET, 0)
+		end
+
+		self.Dot:SetColorTexture(r, g, b)
+		self.Dot:Show()
 	end
 
 	button:SetScript('OnEnter', function(self)
@@ -3046,6 +3065,8 @@ Creates a 24x24 square button showing the icon `atlas`. `onClick` is called with
 
 `tooltip` is a string, or a function returning one, shown on hover.
 
+The button carries `SetSelected(selected)`, which draws it pressed in, for toggles.
+
 With `r`, `g`, `b` the icon is drawn as a solid fill in that color, cut to the shape of `atlas`.
 
 Usage:
@@ -3095,6 +3116,10 @@ function ns:CreateIconButton(parent, atlas, onClick, tooltip, r, g, b)
 	end
 
 	button.Icon = icon
+
+	function button:SetSelected(selected)
+		self:SetNormalAtlas(selected and 'common-button-tertiary-square-selected' or 'common-button-tertiary-square-normal')
+	end
 
 	if tooltip then
 		button.tooltip = tooltip
