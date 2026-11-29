@@ -17,6 +17,12 @@ local L = setmetatable({}, {
 	end,
 })
 
+local PANEL_ART_PATH = 'Interface/AddOns/' .. ADDON_NAME .. '/Libs/Huddle/'
+
+ns.ICON_UNDO = PANEL_ART_PATH .. 'common-icon-undo'
+ns.ICON_COPY = PANEL_ART_PATH .. 'common-icon-copy'
+ns.ICON_VISUAL = PANEL_ART_PATH .. 'common-icon-visual'
+
 local RELOAD_ICON = '|TInterface/AddOns/' .. ADDON_NAME .. '/Libs/Huddle/reload-small:16:16:0:0:32:32:0:32:0:32:0:191:243|t'
 local RELOAD_NOTE = L.RELOAD_NOTE
 
@@ -1897,7 +1903,6 @@ local ANCHOR_POINTS = {
 	'BOTTOMLEFT', 'BOTTOM', 'BOTTOMRIGHT',
 }
 local ANCHOR_GRID_SIZE = 64
-local ANCHOR_GRID_MARGIN = 8
 local ANCHOR_DOT_SIZE = 12
 local ANCHOR_DOT_INSET = 12
 local ANCHOR_DOT_STEP = 20
@@ -1918,9 +1923,7 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue)
 	local picker = CreateFrame('Frame', nil, parent)
 	picker:SetSize(ANCHOR_PICKER_WIDTH, ANCHOR_GRID_SIZE)
 
-	local grid = picker:CreateTexture(nil, 'BORDER')
-	grid:SetAtlas('options_frame_child')
-	grid:SetTextureSliceMargins(ANCHOR_GRID_MARGIN, ANCHOR_GRID_MARGIN, ANCHOR_GRID_MARGIN, ANCHOR_GRID_MARGIN)
+	local grid = ns:CreateInset(picker)
 	grid:SetPoint('TOPLEFT')
 	grid:SetSize(ANCHOR_GRID_SIZE, ANCHOR_GRID_SIZE)
 
@@ -1954,7 +1957,7 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue)
 		dot:SetSize(ANCHOR_DOT_SIZE, ANCHOR_DOT_SIZE)
 		dot:SetPoint('CENTER', grid, 'TOPLEFT', ANCHOR_DOT_INSET + ((index - 1) % 3) * ANCHOR_DOT_STEP,
 			-ANCHOR_DOT_INSET - math.floor((index - 1) / 3) * ANCHOR_DOT_STEP)
-		dot:SetHighlightAtlas('common-radiobutton-dot', 'ADD')
+		dot:SetHighlightTexture(PANEL_ART_PATH .. 'common-radiobutton-dot', 'ADD')
 		dot:SetScript('OnClick', function()
 			Commit(point)
 		end)
@@ -1987,13 +1990,15 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue)
 
 		back = CreateFrame('Button', nil, picker)
 		back:SetSize(11, 19)
-		back:SetNormalAtlas('Minimal_SliderBar_Button_Left')
+		back:SetNormalTexture(PANEL_ART_PATH .. 'minimal-sliderbar-button-left')
+		back:GetNormalTexture():SetTexCoord(0, 11 / 16, 0, 19 / 32)
 		back:SetPoint('LEFT', label, 'RIGHT', ANCHOR_STEPPER_GAP, 0)
 		input:SetPoint('LEFT', back, 'RIGHT', ANCHOR_STEPPER_GAP + 4, 0)
 
 		forward = CreateFrame('Button', nil, picker)
 		forward:SetSize(9, 18)
-		forward:SetNormalAtlas('Minimal_SliderBar_Button_Right')
+		forward:SetNormalTexture(PANEL_ART_PATH .. 'minimal-sliderbar-button-right')
+		forward:GetNormalTexture():SetTexCoord(0, 9 / 16, 0, 18 / 32)
 		forward:SetPoint('LEFT', input, 'RIGHT', ANCHOR_STEPPER_GAP, 0)
 
 		back.axis, back.delta = axis, -1
@@ -2010,7 +2015,7 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue)
 		self.Point:SetText(point)
 
 		for _, button in ipairs(dots) do
-			button:SetNormalAtlas(button.point == point and 'common-radiobutton-dot' or 'common-dropdown-tickradial')
+			button:SetNormalTexture(PANEL_ART_PATH .. (button.point == point and 'common-radiobutton-dot' or 'common-dropdown-tickradial'))
 			button:GetNormalTexture():SetAlpha(button.point == point and 1 or ANCHOR_DOT_ALPHA)
 		end
 
@@ -2225,7 +2230,6 @@ function ns:CreateSettingsHeader(parent, title)
 	return header
 end
 
-local PANEL_ART_PATH = 'Interface/AddOns/' .. ADDON_NAME .. '/Libs/Huddle/'
 local PANEL_ART_FILE = PANEL_ART_PATH .. 'chatbubble-no-background.tga'
 local PANEL_ART_FILE_VERTICAL = PANEL_ART_PATH .. 'chatbubblevertical-no-background.tga'
 
@@ -3321,18 +3325,19 @@ function ns:CreateDot(parent, r, g, b)
 	return dot
 end
 
---[[ namespace:CreateIconButton(_parent_, _atlas_, _onClick_[, _tooltip_][, _r_, _g_, _b_]) ![](https://img.shields.io/badge/function-blue)
-Creates a 24x24 square button showing the icon `atlas`. `onClick` is called with the button when clicked.
+--[[ namespace:CreateIconButton(_parent_, _texture_, _onClick_[, _tooltip_][, _r_, _g_, _b_]) ![](https://img.shields.io/badge/function-blue)
+Creates a 24x24 square button showing the icon file `texture`. Huddle ships `namespace.ICON_UNDO`,
+`namespace.ICON_COPY` and `namespace.ICON_VISUAL`. `onClick` is called with the button when clicked.
 
 `tooltip` is a string, or a function returning one, shown on hover.
 
 The button carries `SetSelected(selected)`, which draws it pressed in, for toggles.
 
-With `r`, `g`, `b` the icon is drawn as a solid fill in that color, cut to the shape of `atlas`.
+With `r`, `g`, `b` the icon is drawn as a solid fill in that color, cut to the shape of `texture`.
 
 Usage:
 ```lua
-local reset = namespace:CreateIconButton(row, 'common-icon-undo', function()
+local reset = namespace:CreateIconButton(row, namespace.ICON_UNDO, function()
 	ns:ResetThing()
 end, 'Reset to default', 1, 0.82, 0)
 reset:SetPoint('RIGHT', -14, 0)
@@ -3340,6 +3345,7 @@ reset:SetPoint('RIGHT', -14, 0)
 --]]
 local ICON_BUTTON_SIZE = 24
 local ICON_BUTTON_ICON_SIZE = 16
+local ICON_BUTTON_ART = PANEL_ART_PATH .. 'common-button-tertiary-square-'
 
 local function ShowIconButtonTooltip(button)
 	local tooltip = button.tooltip
@@ -3349,16 +3355,16 @@ local function ShowIconButtonTooltip(button)
 	GameTooltip:Show()
 end
 
-function ns:CreateIconButton(parent, atlas, onClick, tooltip, r, g, b)
-	ns:ArgCheck(atlas, 2, 'string')
+function ns:CreateIconButton(parent, texture, onClick, tooltip, r, g, b)
+	ns:ArgCheck(texture, 2, 'string')
 	ns:ArgCheck(onClick, 3, 'function')
 
 	local button = CreateFrame('Button', nil, parent)
 	button:SetSize(ICON_BUTTON_SIZE, ICON_BUTTON_SIZE)
-	button:SetNormalAtlas('common-button-tertiary-square-normal')
-	button:SetPushedAtlas('common-button-tertiary-square-pressed')
-	button:SetHighlightAtlas('common-button-tertiary-square-hover')
-	button:SetDisabledAtlas('common-button-tertiary-square-disabled')
+	button:SetNormalTexture(ICON_BUTTON_ART .. 'normal')
+	button:SetPushedTexture(ICON_BUTTON_ART .. 'pressed')
+	button:SetHighlightTexture(ICON_BUTTON_ART .. 'hover')
+	button:SetDisabledTexture(ICON_BUTTON_ART .. 'disabled')
 	button:SetScript('OnClick', onClick)
 
 	local icon = button:CreateTexture(nil, 'OVERLAY')
@@ -3369,17 +3375,17 @@ function ns:CreateIconButton(parent, atlas, onClick, tooltip, r, g, b)
 		icon:SetColorTexture(r, g, b)
 
 		local mask = button:CreateMaskTexture()
-		mask:SetAtlas(atlas)
+		mask:SetTexture(texture, 'CLAMPTOBLACKADDITIVE', 'CLAMPTOBLACKADDITIVE')
 		mask:SetAllPoints(icon)
 		icon:AddMaskTexture(mask)
 	else
-		icon:SetAtlas(atlas)
+		icon:SetTexture(texture)
 	end
 
 	button.Icon = icon
 
 	function button:SetSelected(selected)
-		self:SetNormalAtlas(selected and 'common-button-tertiary-square-selected' or 'common-button-tertiary-square-normal')
+		self:SetNormalTexture(ICON_BUTTON_ART .. (selected and 'selected' or 'normal'))
 	end
 
 	if tooltip then
