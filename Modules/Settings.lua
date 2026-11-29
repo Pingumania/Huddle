@@ -2309,6 +2309,119 @@ function ns:CreateSectionHeader(parent, title)
 	return header
 end
 
+--[[ namespace:CreateSectionCard(_parent_, _title_[, _onToggle_]) ![](https://img.shields.io/badge/function-blue)
+Creates a collapsible card that groups the options of one section: a marble inset box with an
+expand-list header strip carrying `title` and the expand arrow. Clicking the header collapses or
+expands it, then calls `onToggle(card, collapsed)` so the caller can lay out the page again.
+
+The card carries `Header`, `Title` and `Body`. Put the section's rows into `Body`, then call
+`SetBodyHeight(height)`; the card sizes itself. `SetCollapsed(collapsed)` and `IsCollapsed()` set and
+read the state. `SetButtons(buttons)` lines up icon buttons parented to `Header` left of the arrow,
+right to left, through `namespace:AlignButtons`.
+
+Usage:
+```lua
+local card = namespace:CreateSectionCard(page, 'Bar', function()
+	LayoutPage()
+end)
+card:SetPoint('TOPLEFT')
+card:SetWidth(650)
+card:SetButtons({ namespace:CreateIconButton(card.Header, namespace.ICON_COPY, ShowCopyMenu, 'Copy to') })
+card:SetBodyHeight(170)
+```
+--]]
+local SECTION_CARD_SLICE = 6
+local SECTION_CARD_BACKGROUND = 'Interface\\FrameGeneral\\UI-Background-Marble'
+local SECTION_STRIP_INSET = 3
+local SECTION_STRIP_HEIGHT = 26
+local SECTION_STRIP_COORD = 26 / 32
+local SECTION_ARROW_WIDTH = 28
+local SECTION_ARROW_COORD = 28 / 32
+local SECTION_CARD_TITLE_X = 12
+local SECTION_CARD_TITLE_Y = 2
+local SECTION_CARD_BUTTON_GAP = 5
+local SECTION_BODY_TOP = 34
+local SECTION_BODY_BOTTOM = 6
+local SECTION_COLLAPSED_HEIGHT = 32
+
+function ns:CreateSectionCard(parent, title, onToggle)
+	ns:ArgCheck(title, 2, 'string')
+
+	local card = CreateFrame('Frame', nil, parent)
+	card:SetFrameLevel(parent:GetFrameLevel())
+	card.bodyHeight = 0
+
+	local background = card:CreateTexture(nil, 'BACKGROUND', nil, -5)
+	background:SetTexture(SECTION_CARD_BACKGROUND, 'REPEAT', 'REPEAT')
+	background:SetHorizTile(true)
+	background:SetVertTile(true)
+	background:SetAllPoints()
+
+	local border = card:CreateTexture(nil, 'BORDER', nil, -5)
+	border:SetTexture(PANEL_ART_PATH .. 'inset-frame')
+	border:SetTextureSliceMargins(SECTION_CARD_SLICE, SECTION_CARD_SLICE, SECTION_CARD_SLICE, SECTION_CARD_SLICE)
+	border:SetAllPoints()
+
+	card.Header = CreateFrame('Button', nil, card)
+	card.Header:SetPoint('TOPLEFT', SECTION_STRIP_INSET, -SECTION_STRIP_INSET)
+	card.Header:SetPoint('TOPRIGHT', -SECTION_STRIP_INSET, -SECTION_STRIP_INSET)
+	card.Header:SetHeight(SECTION_STRIP_HEIGHT)
+
+	local strip = card.Header:CreateTexture(nil, 'ARTWORK')
+	strip:SetTexture(PANEL_ART_PATH .. 'options-listexpand-middle')
+	strip:SetTexCoord(0, 1, 0, SECTION_STRIP_COORD)
+	strip:SetAllPoints()
+
+	card.Arrow = card.Header:CreateTexture(nil, 'OVERLAY')
+	card.Arrow:SetPoint('RIGHT')
+	card.Arrow:SetSize(SECTION_ARROW_WIDTH, SECTION_STRIP_HEIGHT)
+
+	card.Title = card.Header:CreateFontString(nil, 'OVERLAY', 'GameFontNormalMed2')
+	card.Title:SetPoint('LEFT', SECTION_CARD_TITLE_X, SECTION_CARD_TITLE_Y)
+	card.Title:SetText(title)
+
+	card.Body = CreateFrame('Frame', nil, card)
+	card.Body:SetPoint('TOPLEFT', 0, -SECTION_BODY_TOP)
+	card.Body:SetPoint('BOTTOMRIGHT', 0, SECTION_BODY_BOTTOM)
+
+	function card:UpdateHeight()
+		self.Body:SetShown(not self.collapsed)
+		self:SetHeight(self.collapsed and SECTION_COLLAPSED_HEIGHT or SECTION_BODY_TOP + self.bodyHeight + SECTION_BODY_BOTTOM)
+	end
+
+	function card:SetBodyHeight(height)
+		self.bodyHeight = height
+		self:UpdateHeight()
+	end
+
+	function card:SetCollapsed(collapsed)
+		self.collapsed = collapsed
+		self.Arrow:SetTexture(PANEL_ART_PATH .. (collapsed and 'options-listexpand-right' or 'options-listexpand-right-expanded'))
+		self.Arrow:SetTexCoord(0, SECTION_ARROW_COORD, 0, SECTION_STRIP_COORD)
+		self:UpdateHeight()
+	end
+
+	function card:IsCollapsed()
+		return not not self.collapsed
+	end
+
+	function card:SetButtons(buttons)
+		ns:AlignButtons(buttons, 'RIGHT', -SECTION_ARROW_WIDTH - SECTION_CARD_BUTTON_GAP, 0)
+	end
+
+	card.Header:SetScript('OnClick', function()
+		card:SetCollapsed(not card.collapsed)
+
+		if onToggle then
+			onToggle(card, card.collapsed)
+		end
+	end)
+
+	card:SetCollapsed(false)
+
+	return card
+end
+
 --[[ namespace:CreateInset(_parent_) ![](https://img.shields.io/badge/function-blue)
 Creates a box for grouping controls inside a settings page, drawn with the same rounded nine-slice
 border as the tab strip's pills so the two read as one family. The caller anchors and sizes it.
