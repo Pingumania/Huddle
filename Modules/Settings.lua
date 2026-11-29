@@ -2389,6 +2389,63 @@ function ns:CreateChip(parent, text, onClick, r, g, b)
 	return chip
 end
 
+--[[ namespace:ShowChecklistMenu(_owner_, _options_, _getButtonText_, _onConfirm_) ![](https://img.shields.io/badge/function-blue)
+Opens a context menu listing `options` (an array of `{value = ..., label = ...}`) as checkboxes, all
+unchecked, with a button below them. The menu stays open while boxes are ticked.
+
+`getButtonText(count)` returns the button's text for the number of ticked boxes; the button is disabled
+while none are ticked. Clicking it calls `onConfirm(values)` with the ticked values, in list order.
+
+Usage:
+```lua
+namespace:ShowChecklistMenu(button, units, function(count)
+	return string.format('Copy to %d units', count)
+end, function(values)
+	ns:CopySection(unit, values, section)
+end)
+```
+--]]
+function ns:ShowChecklistMenu(owner, options, getButtonText, onConfirm)
+	ns:ArgCheck(options, 2, 'table')
+	ns:ArgCheck(getButtonText, 3, 'function')
+	ns:ArgCheck(onConfirm, 4, 'function')
+
+	local checked = {}
+	local count = 0
+
+	MenuUtil.CreateContextMenu(owner, function(_, rootDescription)
+		for _, option in ipairs(options) do
+			rootDescription:CreateCheckbox(option.label, function()
+				return checked[option.value]
+			end, function()
+				checked[option.value] = not checked[option.value] or nil
+				count = count + (checked[option.value] and 1 or -1)
+			end)
+		end
+
+		rootDescription:CreateDivider()
+
+		local confirm = rootDescription:CreateButton('', function()
+			local values = {}
+
+			for _, option in ipairs(options) do
+				if checked[option.value] then
+					table.insert(values, option.value)
+				end
+			end
+
+			onConfirm(values)
+		end)
+
+		confirm:AddInitializer(function(button)
+			button.fontString:SetTextToFit(getButtonText(count))
+		end)
+		confirm:SetEnabled(function()
+			return count > 0
+		end)
+	end)
+end
+
 --[[ namespace:CreateCategoryButton(_parent_, _label_[, _onClick_]) ![](https://img.shields.io/badge/function-blue)
 Creates a row for a vertical category list, drawn the way the settings panel draws its own category
 list - the `Options_List_Active`/`Options_List_Hover` atlases behind a `GameFontHighlight`/`GameFontNormal`
