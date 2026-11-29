@@ -3012,6 +3012,133 @@ function ns:CreateTextureButton(parent, texture, onClick)
 	return button
 end
 
+--[[ namespace:CreateDot(_parent_, _r_, _g_, _b_) ![](https://img.shields.io/badge/function-blue)
+Creates a small round dot texture in the given color. Anchor it next to a label to mark a setting.
+
+Usage:
+```lua
+local dot = namespace:CreateDot(row, 1, 0.82, 0)
+dot:SetPoint('RIGHT', row.Label, 'LEFT', -4, 0)
+```
+--]]
+local DOT_SIZE = 7
+local ROUND_MASK = 'Interface\\CharacterFrame\\TempPortraitAlphaMask'
+
+function ns:CreateDot(parent, r, g, b)
+	ns:ArgCheck(r, 2, 'number')
+	ns:ArgCheck(g, 3, 'number')
+	ns:ArgCheck(b, 4, 'number')
+
+	local dot = parent:CreateTexture(nil, 'OVERLAY')
+	dot:SetColorTexture(r, g, b)
+	dot:SetSize(DOT_SIZE, DOT_SIZE)
+
+	local mask = parent:CreateMaskTexture()
+	mask:SetTexture(ROUND_MASK, 'CLAMPTOBLACKADDITIVE', 'CLAMPTOBLACKADDITIVE')
+	mask:SetAllPoints(dot)
+	dot:AddMaskTexture(mask)
+
+	return dot
+end
+
+--[[ namespace:CreateIconButton(_parent_, _atlas_, _onClick_[, _tooltip_][, _r_, _g_, _b_]) ![](https://img.shields.io/badge/function-blue)
+Creates a 24x24 square button showing the icon `atlas`. `onClick` is called with the button when clicked.
+
+`tooltip` is a string, or a function returning one, shown on hover.
+
+With `r`, `g`, `b` the icon is drawn as a solid fill in that color, cut to the shape of `atlas`.
+
+Usage:
+```lua
+local reset = namespace:CreateIconButton(row, 'common-icon-undo', function()
+	ns:ResetThing()
+end, 'Reset to default', 1, 0.82, 0)
+reset:SetPoint('RIGHT', -14, 0)
+```
+--]]
+local ICON_BUTTON_SIZE = 24
+local ICON_BUTTON_ICON_SIZE = 16
+
+local function ShowIconButtonTooltip(button)
+	local tooltip = button.tooltip
+
+	GameTooltip:SetOwner(button, 'ANCHOR_RIGHT')
+	GameTooltip_SetTitle(GameTooltip, type(tooltip) == 'function' and tooltip() or tooltip)
+	GameTooltip:Show()
+end
+
+function ns:CreateIconButton(parent, atlas, onClick, tooltip, r, g, b)
+	ns:ArgCheck(atlas, 2, 'string')
+	ns:ArgCheck(onClick, 3, 'function')
+
+	local button = CreateFrame('Button', nil, parent)
+	button:SetSize(ICON_BUTTON_SIZE, ICON_BUTTON_SIZE)
+	button:SetNormalAtlas('common-button-tertiary-square-normal')
+	button:SetPushedAtlas('common-button-tertiary-square-pressed')
+	button:SetHighlightAtlas('common-button-tertiary-square-hover')
+	button:SetDisabledAtlas('common-button-tertiary-square-disabled')
+	button:SetScript('OnClick', onClick)
+
+	local icon = button:CreateTexture(nil, 'OVERLAY')
+	icon:SetPoint('CENTER')
+	icon:SetSize(ICON_BUTTON_ICON_SIZE, ICON_BUTTON_ICON_SIZE)
+
+	if r then
+		icon:SetColorTexture(r, g, b)
+
+		local mask = button:CreateMaskTexture()
+		mask:SetAtlas(atlas)
+		mask:SetAllPoints(icon)
+		icon:AddMaskTexture(mask)
+	else
+		icon:SetAtlas(atlas)
+	end
+
+	button.Icon = icon
+
+	if tooltip then
+		button.tooltip = tooltip
+		button:SetScript('OnEnter', ShowIconButtonTooltip)
+		button:SetScript('OnLeave', GameTooltip_Hide)
+	end
+
+	return button
+end
+
+--[[ namespace:AlignButtons(_buttons_, _point_, _x_, _y_) ![](https://img.shields.io/badge/function-blue)
+Lines up the shown `buttons` from right to left without gaps. The first shown button is placed at
+`point`, `x`, `y` on its parent, each next one to the left of the previous. Hidden buttons take no space.
+
+Call it again after showing or hiding a button.
+
+Usage:
+```lua
+namespace:AlignButtons({ copy, resetDefault, resetShared }, 'TOPRIGHT', -36, -4)
+```
+--]]
+local ALIGN_BUTTON_GAP = 4
+
+function ns:AlignButtons(buttons, point, x, y)
+	ns:ArgCheck(buttons, 1, 'table')
+	ns:ArgCheck(point, 2, 'string')
+
+	local previous
+
+	for _, button in ipairs(buttons) do
+		if button:IsShown() then
+			button:ClearAllPoints()
+
+			if previous then
+				button:SetPoint('RIGHT', previous, 'LEFT', -ALIGN_BUTTON_GAP, 0)
+			else
+				button:SetPoint(point, x, y)
+			end
+
+			previous = button
+		end
+	end
+end
+
 --[[ namespace:CreatePlusButton(_parent_, _onClick_) ![](https://img.shields.io/badge/function-blue)
 Same as `namespace:CreateMinusButton`, with the plus texture.
 --]]
