@@ -2334,6 +2334,61 @@ function ns:CreateInset(parent)
 	return inset
 end
 
+--[[ namespace:CreateChip(_parent_, _text_, _onClick_, _r_, _g_, _b_) ![](https://img.shields.io/badge/function-blue)
+Creates a small clickable pill in the given color: a `namespace:CreateDot` and `text` inside a tinted
+`namespace:CreateInset` border, sized to fit. Used to point at another page inside running text.
+`onClick` is called with the chip when it is clicked.
+
+Usage:
+```lua
+local chip = namespace:CreateChip(banner, 'Shared', function()
+	ShowSharedPage()
+end, 0.4, 0.6, 1)
+chip:SetPoint('LEFT', text, 'RIGHT', 6, 0)
+```
+--]]
+local CHIP_HEIGHT = 22
+local CHIP_DOT_X = 8
+local CHIP_LABEL_X = 18
+local CHIP_PADDING = 10
+local CHIP_CENTER_SHADE = 0.2
+local CHIP_TEXT_LIFT = 0.33
+local CHIP_HIGHLIGHT_INSET = 3
+local CHIP_HIGHLIGHT_ALPHA = 0.08
+
+local function Lift(value)
+	return value + (1 - value) * CHIP_TEXT_LIFT
+end
+
+function ns:CreateChip(parent, text, onClick, r, g, b)
+	ns:ArgCheck(text, 2, 'string')
+	ns:ArgCheck(onClick, 3, 'function')
+	ns:ArgCheck(r, 4, 'number')
+
+	local chip = CreateFrame('Button', nil, parent)
+	Mixin(chip, NineSlicePanelMixin)
+	NineSliceUtil.ApplyLayout(chip, PANEL_LAYOUT)
+	chip:SetBorderColor(r, g, b, 1)
+	chip:SetCenterColor(r * CHIP_CENTER_SHADE, g * CHIP_CENTER_SHADE, b * CHIP_CENTER_SHADE, 1)
+	chip:SetScript('OnClick', onClick)
+
+	local highlight = chip:CreateTexture(nil, 'HIGHLIGHT')
+	highlight:SetColorTexture(1, 1, 1, CHIP_HIGHLIGHT_ALPHA)
+	highlight:SetPoint('TOPLEFT', CHIP_HIGHLIGHT_INSET, -CHIP_HIGHLIGHT_INSET)
+	highlight:SetPoint('BOTTOMRIGHT', -CHIP_HIGHLIGHT_INSET, CHIP_HIGHLIGHT_INSET)
+
+	ns:CreateDot(chip, r, g, b):SetPoint('LEFT', CHIP_DOT_X, 0)
+
+	chip.Label = chip:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
+	chip.Label:SetPoint('LEFT', CHIP_LABEL_X, 0)
+	chip.Label:SetText(text)
+	chip.Label:SetTextColor(Lift(r), Lift(g), Lift(b))
+
+	chip:SetSize(CHIP_LABEL_X + chip.Label:GetStringWidth() + CHIP_PADDING, CHIP_HEIGHT)
+
+	return chip
+end
+
 --[[ namespace:CreateCategoryButton(_parent_, _label_[, _onClick_]) ![](https://img.shields.io/badge/function-blue)
 Creates a row for a vertical category list, drawn the way the settings panel draws its own category
 list - the `Options_List_Active`/`Options_List_Hover` atlases behind a `GameFontHighlight`/`GameFontNormal`
