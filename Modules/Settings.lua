@@ -1880,12 +1880,14 @@ function ns:CreateSlider(parent, minValue, maxValue, valueStep, getValue, setVal
 	return slider
 end
 
---[[ namespace:CreateAnchorPicker(_parent_, _getValue_, _setValue_, _minValue_, _maxValue_) ![](https://img.shields.io/badge/function-blue)
+--[[ namespace:CreateAnchorPicker(_parent_, _getValue_, _setValue_, _minValue_, _maxValue_[, _points_]) ![](https://img.shields.io/badge/function-blue)
 Creates an anchor control: a 3x3 grid of anchor points, the selected point's name, and X and Y
 steppers with a number field each. `getValue` returns `point, x, y`; `setValue(point, x, y)` stores
-them. X and Y are clamped to `minValue`..`maxValue`.
+them. X and Y are clamped to `minValue`..`maxValue`. `points`, if given, is an array of the anchor
+points to offer; the other dots are hidden.
 
-The picker carries `Refresh()`, for pushing an externally changed value back into it.
+The picker carries `Refresh()`, for pushing an externally changed value back into it, and
+`SetEnabled(enabled)`, which dims it and blocks input.
 
 Usage:
 ```lua
@@ -1907,6 +1909,7 @@ local ANCHOR_DOT_SIZE = 12
 local ANCHOR_DOT_INSET = 12
 local ANCHOR_DOT_STEP = 20
 local ANCHOR_DOT_ALPHA = 0.55
+local ANCHOR_DISABLED_ALPHA = 0.5
 local ANCHOR_TEXT_GAP = 16
 local ANCHOR_AXIS_WIDTH = 112
 local ANCHOR_AXIS_GAP = 6
@@ -1914,7 +1917,7 @@ local ANCHOR_STEPPER_GAP = 4
 local ANCHOR_INPUT_WIDTH = 44
 local ANCHOR_PICKER_WIDTH = ANCHOR_GRID_SIZE + ANCHOR_TEXT_GAP + 2 * ANCHOR_AXIS_WIDTH
 
-function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue)
+function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue, points)
 	ns:ArgCheck(getValue, 2, 'function')
 	ns:ArgCheck(setValue, 3, 'function')
 	ns:ArgCheck(minValue, 4, 'number')
@@ -1950,6 +1953,7 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue)
 	end
 
 	local dots = {}
+	local controls = {}
 	local dot
 
 	for index, point in ipairs(ANCHOR_POINTS) do
@@ -1962,7 +1966,9 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue)
 			Commit(point)
 		end)
 		dot.point = point
+		dot:SetShown(not points or tContains(points, point))
 		dots[index] = dot
+		controls[#controls + 1] = dot
 	end
 
 	local inputs = {}
@@ -2007,6 +2013,9 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue)
 		forward:SetScript('OnClick', Step)
 
 		inputs[axis] = input
+		controls[#controls + 1] = input
+		controls[#controls + 1] = back
+		controls[#controls + 1] = forward
 	end
 
 	function picker:Refresh()
@@ -2021,6 +2030,14 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue)
 
 		inputs[1]:Refresh()
 		inputs[2]:Refresh()
+	end
+
+	function picker:SetEnabled(enabled)
+		for _, control in ipairs(controls) do
+			control:EnableMouse(enabled)
+		end
+
+		self:SetAlpha(enabled and 1 or ANCHOR_DISABLED_ALPHA)
 	end
 
 	picker:Refresh()
