@@ -2659,6 +2659,53 @@ function ns:CreateCategoryButton(parent, label, onClick)
 	return button
 end
 
+--[[ namespace:CreateCategoryHeader(_parent_, _label_[, _onClick_]) ![](https://img.shields.io/badge/function-blue)
+Creates a group header for a vertical category list, drawn the way the settings panel draws its own
+category groups - a dark strip with a `GameFontHighlightMedium` label and faint lines that fade down
+beside the rows under it. The header is 30 tall; place the group's first row 30 below its top.
+
+`onClick` is called with the header when it is clicked. The label is exposed as `header.Label`.
+
+Usage:
+```lua
+local header = namespace:CreateCategoryHeader(list, 'Bars', function(self)
+	ToggleGroup(self)
+end)
+header:SetPoint('TOPLEFT')
+```
+--]]
+do
+	local CATEGORY_HEADER_HEIGHT = 30
+	local CATEGORY_HEADER_ART_WIDTH = 199
+	local CATEGORY_HEADER_ART_HEIGHT = 144
+	local CATEGORY_HEADER_ART_SIZE = 256
+	local CATEGORY_HEADER_LABEL_X, CATEGORY_HEADER_LABEL_Y = 20, -8
+
+	function ns:CreateCategoryHeader(parent, label, onClick)
+		ns:ArgCheck(label, 2, 'string')
+
+		local header = CreateFrame('Button', nil, parent)
+		ns:SetSize(header, CATEGORY_HEADER_ART_WIDTH, CATEGORY_HEADER_HEIGHT)
+
+		header.Texture = header:CreateTexture(nil, 'BACKGROUND')
+		header.Texture:SetTexture(PANEL_ART_PATH .. 'options-categoryheader')
+		header.Texture:SetTexCoord(0, CATEGORY_HEADER_ART_WIDTH / CATEGORY_HEADER_ART_SIZE, 0, CATEGORY_HEADER_ART_HEIGHT / CATEGORY_HEADER_ART_SIZE)
+		ns:SetSize(header.Texture, CATEGORY_HEADER_ART_WIDTH, CATEGORY_HEADER_ART_HEIGHT)
+		ns:SetPoint(header.Texture, 'TOPLEFT', header, 'TOPLEFT', 0, 0)
+
+		header.Label = header:CreateFontString(nil, 'ARTWORK', 'GameFontHighlightMedium')
+		ns:SetPoint(header.Label, 'TOPLEFT', header, 'TOPLEFT', CATEGORY_HEADER_LABEL_X, CATEGORY_HEADER_LABEL_Y)
+		header.Label:SetJustifyH('LEFT')
+		header.Label:SetText(label)
+
+		if onClick then
+			header:SetScript('OnClick', onClick)
+		end
+
+		return header
+	end
+end
+
 --[[ namespace:CreateEditBox(_parent_, _getValue_, _setValue_[, _showSaveButton_]) ![](https://img.shields.io/badge/function-blue)
 Creates a single-line text field (Blizzard's own `InputBoxTemplate`). `getValue`/`setValue` read/write
 the string; `setValue` runs on enter, and escape restores the stored value. The box carries
