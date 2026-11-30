@@ -2471,7 +2471,7 @@ end
 --[[ namespace:CreateChip(_parent_, _text_, _onClick_, _r_, _g_, _b_) ![](https://img.shields.io/badge/function-blue)
 Creates a small clickable pill in the given color: a `namespace:CreateDot` and `text` inside a tinted
 `namespace:CreateInset` border, sized to fit. Used to point at another page inside running text.
-`onClick` is called with the chip when it is clicked.
+`onClick` is called with the chip when it is clicked. `chip:SetText(text)` changes the text and resizes it.
 
 Usage:
 ```lua
@@ -2515,12 +2515,37 @@ function ns:CreateChip(parent, text, onClick, r, g, b)
 
 	chip.Label = chip:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
 	chip.Label:SetPoint('LEFT', CHIP_LABEL_X, 0)
-	chip.Label:SetText(text)
 	chip.Label:SetTextColor(Lift(r), Lift(g), Lift(b))
 
-	chip:SetSize(CHIP_LABEL_X + chip.Label:GetStringWidth() + CHIP_PADDING, CHIP_HEIGHT)
+	function chip:SetText(label)
+		self.Label:SetText(label)
+		self:SetSize(CHIP_LABEL_X + self.Label:GetStringWidth() + CHIP_PADDING, CHIP_HEIGHT)
+	end
+
+	chip:SetText(text)
 
 	return chip
+end
+
+--[[ namespace:ShowMenu(_owner_, _items_) ![](https://img.shields.io/badge/function-blue)
+Opens a context menu at `owner` with one button per entry of `items`, an array of
+`{text = ..., func = ...}`. `func` is called when its button is clicked.
+
+Usage:
+```lua
+namespace:ShowMenu(button, {
+	{ text = 'Reset Party', func = function() ResetUnit('party') end },
+})
+```
+--]]
+function ns:ShowMenu(owner, items)
+	ns:ArgCheck(items, 2, 'table')
+
+	MenuUtil.CreateContextMenu(owner, function(_, rootDescription)
+		for _, item in ipairs(items) do
+			rootDescription:CreateButton(item.text, item.func)
+		end
+	end)
 end
 
 --[[ namespace:ShowChecklistPopup(_owner_, _title_, _subtitle_, _options_, _getButtonText_, _onConfirm_) ![](https://img.shields.io/badge/function-blue)
