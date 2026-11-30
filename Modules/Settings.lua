@@ -2523,61 +2523,174 @@ function ns:CreateChip(parent, text, onClick, r, g, b)
 	return chip
 end
 
---[[ namespace:ShowChecklistMenu(_owner_, _options_, _getButtonText_, _onConfirm_) ![](https://img.shields.io/badge/function-blue)
-Opens a context menu listing `options` (an array of `{value = ..., label = ...}`) as checkboxes, all
-unchecked, with a button below them. The menu stays open while boxes are ticked.
+--[[ namespace:ShowChecklistPopup(_owner_, _title_, _subtitle_, _options_, _getButtonText_, _onConfirm_) ![](https://img.shields.io/badge/function-blue)
+Opens a small popup below `owner` with `title`, a grey `subtitle`, `options` (an array of
+`{value = ..., label = ...}`) as unchecked checkboxes and a button below them. Calling it again for
+the same owner closes it; it also closes on a click outside it or when `owner` hides.
 
 `getButtonText(count)` returns the button's text for the number of ticked boxes; the button is disabled
-while none are ticked. Clicking it calls `onConfirm(values)` with the ticked values, in list order.
+while none are ticked. Clicking it closes the popup and calls `onConfirm(values)` with the ticked
+values, in list order.
 
 Usage:
 ```lua
-namespace:ShowChecklistMenu(button, units, function(count)
+namespace:ShowChecklistPopup(button, 'Copy Bar to', 'Layout and own look settings', units, function(count)
 	return string.format('Copy to %d units', count)
 end, function(values)
 	ns:CopySection(unit, values, section)
 end)
 ```
 --]]
-function ns:ShowChecklistMenu(owner, options, getButtonText, onConfirm)
-	ns:ArgCheck(options, 2, 'table')
-	ns:ArgCheck(getButtonText, 3, 'function')
-	ns:ArgCheck(onConfirm, 4, 'function')
+do
+	local POPUP_WIDTH = 220
+	local POPUP_PADDING = 16
+	local POPUP_GAP = 8
+	local POPUP_LABEL_GAP = 8
+	local POPUP_BUTTON_HEIGHT = 26
+	local POPUP_CENTER = { 0, 0, 0, 0.95 }
+	local POPUP_DIVIDER = { 0.5, 0.5, 0.55, 0.8 }
 
-	local checked = {}
-	local count = 0
+	local popup
+	local rows = {}
 
-	MenuUtil.CreateContextMenu(owner, function(_, rootDescription)
-		for _, option in ipairs(options) do
-			rootDescription:CreateCheckbox(option.label, function()
-				return checked[option.value]
-			end, function()
-				checked[option.value] = not checked[option.value] or nil
-				count = count + (checked[option.value] and 1 or -1)
+	local function CheckedValues()
+		local values = {}
+
+		for _, row in ipairs(rows) do
+			if row:IsShown() and row:GetChecked() then
+				values[#values + 1] = row.value
+			end
+		end
+
+		return values
+	end
+
+	local function UpdateButton()
+		local count = #CheckedValues()
+
+		popup.Button:SetText(popup.getButtonText(count))
+		popup.Button:SetEnabled(count > 0)
+	end
+
+	local function CreatePopup()
+		popup = ns:CreateInset(UIParent)
+		popup:SetFrameStrata('DIALOG')
+		popup:SetToplevel(true)
+		popup:SetClampedToScreen(true)
+		popup:EnableMouse(true)
+		popup:SetWidth(POPUP_WIDTH)
+		popup:SetCenterColor(POPUP_CENTER[1], POPUP_CENTER[2], POPUP_CENTER[3], POPUP_CENTER[4])
+		popup:Hide()
+
+		popup.Title = popup:CreateFontString(nil, 'OVERLAY', 'GameFontNormal')
+		popup.Title:SetPoint('TOPLEFT', POPUP_PADDING, -POPUP_PADDING)
+
+		popup.Subtitle = popup:CreateFontString(nil, 'OVERLAY', 'GameFontDisableSmall')
+		popup.Subtitle:SetPoint('TOPLEFT', popup.Title, 'BOTTOMLEFT', 0, -4)
+
+		popup.Divider = popup:CreateTexture(nil, 'ARTWORK')
+		popup.Divider:SetColorTexture(POPUP_DIVIDER[1], POPUP_DIVIDER[2], POPUP_DIVIDER[3], POPUP_DIVIDER[4])
+		popup.Divider:SetHeight(1)
+
+		popup.Button = ns:CreateButton(popup, '', function()
+			local values = CheckedValues()
+			popup:Hide()
+			popup.onConfirm(values)
+		end)
+		popup.Button:SetHeight(POPUP_BUTTON_HEIGHT)
+		popup.Button:SetPoint('TOPLEFT', popup.Divider, 'BOTTOMLEFT', 0, -POPUP_GAP)
+		popup.Button:SetPoint('TOPRIGHT', popup.Divider, 'BOTTOMRIGHT', 0, -POPUP_GAP)
+
+		popup:SetScript('OnShow', function(self)
+			self:RegisterEvent('GLOBAL_MOUSE_DOWN')
+		end)
+		popup:SetScript('OnHide', function(self)
+			self:UnregisterEvent('GLOBAL_MOUSE_DOWN')
+			self.owner = nil
+		end)
+		popup:SetScript('OnEvent', function(self)
+			if not self:IsMouseOver() and not self.owner:IsMouseOver() then
+				self:Hide()
+			end
+		end)
+	end
+
+	local function GetRow(index)
+		local row = rows[index]
+
+		if not row then
+			row = ns:CreateToggle(popup, '', function()
+				return false
+			end, UpdateButton)
+			row.Label = row:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
+			row.Label:SetPoint('LEFT', row, 'RIGHT', POPUP_LABEL_GAP, 0)
+			rows[index] = row
+		end
+
+		return row
+	end
+
+	function ns:ShowChecklistPopup(owner, title, subtitle, options, getButtonText, onConfirm)
+		ns:ArgCheck(title, 2, 'string')
+		ns:ArgCheck(subtitle, 3, 'string')
+		ns:ArgCheck(options, 4, 'table')
+		ns:ArgCheck(getButtonText, 5, 'function')
+		ns:ArgCheck(onConfirm, 6, 'function')
+
+		if not popup then
+			CreatePopup()
+		end
+
+		if popup:IsShown() and popup.owner == owner then
+			popup:Hide()
+			return
+		end
+
+		popup:Hide()
+		popup.owner = owner
+		popup.getButtonText = getButtonText
+		popup.onConfirm = onConfirm
+		popup.Title:SetText(title)
+		popup.Subtitle:SetText(subtitle)
+
+		local previous = popup.Subtitle
+		local row
+
+		for index, option in ipairs(options) do
+			row = GetRow(index)
+			row.value = option.value
+			row.Label:SetText(option.label)
+			row:SetChecked(false)
+			row:ClearAllPoints()
+			row:SetPoint('TOPLEFT', previous, 'BOTTOMLEFT', 0, index == 1 and -POPUP_GAP or 0)
+			row:Show()
+			previous = row
+		end
+
+		for index = #options + 1, #rows do
+			rows[index]:Hide()
+		end
+
+		popup.Divider:ClearAllPoints()
+		popup.Divider:SetPoint('TOPLEFT', previous, 'BOTTOMLEFT', 0, -POPUP_GAP)
+		popup.Divider:SetPoint('RIGHT', popup, 'RIGHT', -POPUP_PADDING, 0)
+		popup:SetHeight(2 * POPUP_PADDING + popup.Title:GetStringHeight() + 4 + popup.Subtitle:GetStringHeight()
+			+ #options * GetRow(1):GetHeight() + 3 * POPUP_GAP + 1 + POPUP_BUTTON_HEIGHT)
+
+		if not owner.checklistPopupHooked then
+			owner.checklistPopupHooked = true
+			owner:HookScript('OnHide', function(self)
+				if popup.owner == self then
+					popup:Hide()
+				end
 			end)
 		end
 
-		rootDescription:CreateDivider()
-
-		local confirm = rootDescription:CreateButton('', function()
-			local values = {}
-
-			for _, option in ipairs(options) do
-				if checked[option.value] then
-					table.insert(values, option.value)
-				end
-			end
-
-			onConfirm(values)
-		end)
-
-		confirm:AddInitializer(function(button)
-			button.fontString:SetTextToFit(getButtonText(count))
-		end)
-		confirm:SetEnabled(function()
-			return count > 0
-		end)
-	end)
+		popup:ClearAllPoints()
+		popup:SetPoint('TOPRIGHT', owner, 'BOTTOMRIGHT', 0, -2)
+		UpdateButton()
+		popup:Show()
+	end
 end
 
 --[[ namespace:CreateCategoryButton(_parent_, _label_[, _onClick_]) ![](https://img.shields.io/badge/function-blue)
