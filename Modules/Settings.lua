@@ -1905,6 +1905,7 @@ local ANCHOR_POINTS = {
 	'BOTTOMLEFT', 'BOTTOM', 'BOTTOMRIGHT',
 }
 local ANCHOR_GRID_SIZE = 64
+local ANCHOR_GRID_MARGIN = 8
 local ANCHOR_DOT_SIZE = 12
 local ANCHOR_DOT_INSET = 12
 local ANCHOR_DOT_STEP = 20
@@ -1926,7 +1927,9 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue, p
 	local picker = CreateFrame('Frame', nil, parent)
 	picker:SetSize(ANCHOR_PICKER_WIDTH, ANCHOR_GRID_SIZE)
 
-	local grid = ns:CreateInset(picker)
+	local grid = picker:CreateTexture(nil, 'BORDER')
+	grid:SetTexture(PANEL_ART_PATH .. 'options-frame-child')
+	grid:SetTextureSliceMargins(ANCHOR_GRID_MARGIN, ANCHOR_GRID_MARGIN, ANCHOR_GRID_MARGIN, ANCHOR_GRID_MARGIN)
 	grid:SetPoint('TOPLEFT')
 	grid:SetSize(ANCHOR_GRID_SIZE, ANCHOR_GRID_SIZE)
 
@@ -2950,10 +2953,9 @@ function ns:CreateEditBox(parent, getValue, setValue, showSaveButton)
 end
 
 --[[ namespace:CreateTabSystem(_parent_, _labels_, _onSelect_[, _spacing_]) ![](https://img.shields.io/badge/function-blue)
-Creates a horizontal row of tabs using Blizzard's own `MinimalTabTemplate` - the `Options_Tab_*` art
-the settings window uses for its Game/AddOns tabs, which matches `namespace:CreateCategoryButton`.
-`labels` is an array of strings, one per tab. `onSelect` is called with the tab's index whenever a
-tab is chosen.
+Creates a horizontal row of tabs using Blizzard's own `TabSystemTemplate` with
+`TabSystemTopButtonTemplate` tabs, the raised folder tabs that sit on top of a panel. `labels` is an
+array of strings, one per tab. `onSelect` is called with the tab's index whenever a tab is chosen.
 
 The returned frame carries `SelectTab(index)` for selecting one from code, which also fires `onSelect`.
 
@@ -2962,64 +2964,36 @@ Usage:
 local tabs = namespace:CreateTabSystem(frame, {'General', 'Player'}, function(index)
 	ShowPage(index)
 end)
-tabs:SetPoint('TOPLEFT')
+tabs:SetPoint('BOTTOMLEFT', panel, 'TOPLEFT', 16, -3)
 tabs:SelectTab(1)
 ```
 --]]
-local TAB_HEIGHT = 37
-local TAB_TEXT_PADDING = 40
-local TAB_SPACING = 2
+local TAB_TEMPLATE = 'TabSystemTopButtonTemplate'
+local TAB_SPACING = 1
 
 function ns:CreateTabSystem(parent, labels, onSelect, spacing)
 	assert(type(labels) == 'table', 'arg2 must be a table')
 	ns:ArgCheck(onSelect, 3, 'function')
 
-	local container = CreateFrame('Frame', nil, parent)
-	container:SetHeight(TAB_HEIGHT)
-
-	local tabs = {}
-	local width = 0
-	local previous, tab
-
-	spacing = spacing or TAB_SPACING
-
-	local function Select(index)
-		for position, other in ipairs(tabs) do
-			other:SetSelected(position == index)
-		end
-
+	local tabs = CreateFrame('Frame', nil, parent, 'TabSystemTemplate')
+	tabs.tabTemplate = TAB_TEMPLATE
+	tabs.tabPool = CreateFramePool('BUTTON', tabs, TAB_TEMPLATE)
+	tabs.spacing = spacing or TAB_SPACING
+	tabs:SetTabSelectedCallback(function(index)
 		onSelect(index)
+	end)
+
+	for _, label in ipairs(labels) do
+		tabs:AddTab(label)
 	end
 
-	for index, label in ipairs(labels) do
-		tab = CreateFrame('Button', nil, container, 'MinimalTabTemplate')
-		tab.Text:SetText(label)
-		tab:SetSize(tab.Text:GetStringWidth() + TAB_TEXT_PADDING, TAB_HEIGHT)
-		tab:OnSelected(false)
+	tabs:Layout()
 
-		if previous then
-			tab:SetPoint('BOTTOMLEFT', previous, 'BOTTOMRIGHT', spacing, 0)
-			width = width + spacing
-		else
-			tab:SetPoint('BOTTOMLEFT', container, 'BOTTOMLEFT', 0, 0)
-		end
-
-		tab:SetScript('OnClick', function(self)
-			Select(index)
-		end)
-
-		width = width + tab:GetWidth()
-		tabs[index] = tab
-		previous = tab
+	function tabs:SelectTab(index)
+		self:SetTab(index)
 	end
 
-	container:SetWidth(width)
-
-	function container:SelectTab(index)
-		Select(index)
-	end
-
-	return container
+	return tabs
 end
 
 --[[ namespace:CreateEditableTabStrip(_parent_, _width_, _onSelect_, _onCreate_, _onRename_, _onDelete_) ![](https://img.shields.io/badge/function-blue)
