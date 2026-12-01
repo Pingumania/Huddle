@@ -1881,8 +1881,8 @@ function ns:CreateSlider(parent, minValue, maxValue, valueStep, getValue, setVal
 end
 
 --[[ namespace:CreateAnchorPicker(_parent_, _getValue_, _setValue_, _minValue_, _maxValue_[, _points_]) ![](https://img.shields.io/badge/function-blue)
-Creates an anchor control: a 3x3 grid of anchor points, the selected point's name, and X and Y
-steppers with a number field each. `getValue` returns `point, x, y`; `setValue(point, x, y)` stores
+Creates an anchor control on one line: a 3x3 grid of anchor points, each naming its point in a
+tooltip, then X and Y steppers with a number field each. `getValue` returns `point, x, y`; `setValue(point, x, y)` stores
 them. X and Y are clamped to `minValue`..`maxValue`. `points`, if given, is an array of the anchor
 points to offer; the other dots are hidden.
 
@@ -1906,14 +1906,13 @@ local ANCHOR_POINTS = {
 }
 local ANCHOR_GRID_SIZE = 64
 local ANCHOR_GRID_MARGIN = 8
-local ANCHOR_DOT_SIZE = 12
+local ANCHOR_DOT_SIZE = 20
 local ANCHOR_DOT_INSET = 12
 local ANCHOR_DOT_STEP = 20
 local ANCHOR_DOT_ALPHA = 0.55
 local ANCHOR_DISABLED_ALPHA = 0.5
 local ANCHOR_TEXT_GAP = 16
 local ANCHOR_AXIS_WIDTH = 112
-local ANCHOR_AXIS_GAP = 6
 local ANCHOR_STEPPER_GAP = 4
 local ANCHOR_INPUT_WIDTH = 44
 local ANCHOR_PICKER_WIDTH = ANCHOR_GRID_SIZE + ANCHOR_TEXT_GAP + 2 * ANCHOR_AXIS_WIDTH
@@ -1932,9 +1931,6 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue, p
 	grid:SetTextureSliceMargins(ANCHOR_GRID_MARGIN, ANCHOR_GRID_MARGIN, ANCHOR_GRID_MARGIN, ANCHOR_GRID_MARGIN)
 	grid:SetPoint('TOPLEFT')
 	grid:SetSize(ANCHOR_GRID_SIZE, ANCHOR_GRID_SIZE)
-
-	picker.Point = picker:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
-	picker.Point:SetPoint('TOPLEFT', grid, 'TOPRIGHT', ANCHOR_TEXT_GAP, -2)
 
 	local function Commit(point, x, y)
 		local currentPoint, currentX, currentY = getValue()
@@ -1968,6 +1964,12 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue, p
 		dot:SetScript('OnClick', function()
 			Commit(point)
 		end)
+		dot:SetScript('OnEnter', function(self)
+			GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
+			GameTooltip:SetText(self.point)
+			GameTooltip:Show()
+		end)
+		dot:SetScript('OnLeave', GameTooltip_Hide)
 		dot.point = point
 		dot:SetShown(not points or tContains(points, point))
 		dots[index] = dot
@@ -1979,7 +1981,7 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue, p
 
 	for axis = 1, 2 do
 		label = picker:CreateFontString(nil, 'OVERLAY', 'GameFontNormal')
-		label:SetPoint('TOPLEFT', picker.Point, 'BOTTOMLEFT', (axis - 1) * ANCHOR_AXIS_WIDTH, -ANCHOR_AXIS_GAP - 4)
+		label:SetPoint('LEFT', grid, 'RIGHT', ANCHOR_TEXT_GAP + (axis - 1) * ANCHOR_AXIS_WIDTH, 0)
 		label:SetText(axis == 1 and 'X' or 'Y')
 
 		input = ns:CreateEditBox(picker, function()
@@ -2023,8 +2025,6 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue, p
 
 	function picker:Refresh()
 		local point = getValue()
-
-		self.Point:SetText(point)
 
 		for _, button in ipairs(dots) do
 			button:SetNormalTexture(PANEL_ART_PATH .. (button.point == point and 'common-radiobutton-dot' or 'common-dropdown-tickradial'))
@@ -2528,6 +2528,120 @@ function ns:CreateChip(parent, text, onClick, r, g, b)
 	chip:SetText(text)
 
 	return chip
+end
+
+--[[ namespace:CreateIconTile(_parent_, _label_, _onClick_, _getValue_, _setValue_) ![](https://img.shields.io/badge/function-blue)
+Creates a clickable tile with an icon, a label, an optional second line and a checkbox, drawn in a
+`namespace:CreateInset` border. Used for a grid of things that can each be turned on and opened.
+`onClick` is called with the tile when the tile itself is clicked. Without `getValue` and `setValue`
+the tile has no checkbox. A tile whose checkbox is off draws greyed out.
+
+`tile.Icon` is the icon texture. `tile:SetSubText(text)` sets the blue second line, `nil` hides it.
+`tile:SetSelected(selected)` draws the tile gold. `tile:Refresh()` rereads `getValue`.
+
+Usage:
+```lua
+local tile = namespace:CreateIconTile(grid, 'Combat', function()
+	ShowCombatSettings()
+end, function()
+	return db.combat
+end, function(value)
+	db.combat = value
+end)
+tile.Icon:SetAtlas('UI-HUD-UnitFrame-Player-CombatIcon')
+```
+--]]
+local TILE = {
+	width = 150,
+	height = 44,
+	iconSize = 24,
+	iconX = 8,
+	labelX = 6,
+	labelRight = 32,
+	toggleX = -6,
+	subGap = 1,
+	subColor = { 0.4, 0.6, 1 },
+	selectedBorder = { 1, 0.82, 0, 1 },
+	selectedCenter = { 0.35, 0.26, 0, 0.6 },
+	center = { 0, 0, 0, 0.6 },
+	offAlpha = 0.5,
+}
+
+function ns:CreateIconTile(parent, label, onClick, getValue, setValue)
+	ns:ArgCheck(label, 2, 'string')
+	ns:ArgCheck(onClick, 3, 'function')
+
+	local tile = CreateFrame('Button', nil, parent)
+	Mixin(tile, NineSlicePanelMixin)
+	NineSliceUtil.ApplyLayout(tile, PANEL_LAYOUT)
+	tile:SetSize(TILE.width, TILE.height)
+	tile:SetScript('OnClick', onClick)
+
+	local highlight = tile:CreateTexture(nil, 'HIGHLIGHT')
+	highlight:SetColorTexture(1, 1, 1, CHIP_HIGHLIGHT_ALPHA)
+	highlight:SetPoint('TOPLEFT', CHIP_HIGHLIGHT_INSET, -CHIP_HIGHLIGHT_INSET)
+	highlight:SetPoint('BOTTOMRIGHT', -CHIP_HIGHLIGHT_INSET, CHIP_HIGHLIGHT_INSET)
+
+	tile.Icon = tile:CreateTexture(nil, 'ARTWORK')
+	tile.Icon:SetSize(TILE.iconSize, TILE.iconSize)
+	tile.Icon:SetPoint('LEFT', TILE.iconX, 0)
+
+	tile.Label = tile:CreateFontString(nil, 'OVERLAY', 'GameFontHighlight')
+	tile.Label:SetPoint('LEFT', tile.Icon, 'RIGHT', TILE.labelX, 0)
+	tile.Label:SetPoint('RIGHT', tile, 'RIGHT', -TILE.labelRight, 0)
+	tile.Label:SetJustifyH('LEFT')
+	tile.Label:SetWordWrap(false)
+	tile.Label:SetText(label)
+
+	tile.SubText = tile:CreateFontString(nil, 'OVERLAY', 'GameFontHighlightSmall')
+	tile.SubText:SetPoint('TOPLEFT', tile.Label, 'BOTTOMLEFT', 0, -TILE.subGap)
+	tile.SubText:SetTextColor(TILE.subColor[1], TILE.subColor[2], TILE.subColor[3])
+	tile.SubText:Hide()
+
+	if getValue then
+		tile.Toggle = ns:CreateToggle(tile, '', getValue, function(value)
+			setValue(value)
+			tile:Refresh()
+		end)
+		tile.Toggle:SetPoint('RIGHT', TILE.toggleX, 0)
+	end
+
+	function tile:SetSubText(text)
+		self.SubText:SetText(text)
+		self.SubText:SetShown(text ~= nil)
+		self.Label:ClearAllPoints()
+		self.Label:SetPoint(text and 'BOTTOMLEFT' or 'LEFT', self.Icon, 'RIGHT', TILE.labelX, 0)
+		self.Label:SetPoint('RIGHT', self, 'RIGHT', -TILE.labelRight, 0)
+	end
+
+	function tile:SetSelected(selected)
+		self.selected = selected
+		self:Refresh()
+	end
+
+	function tile:Refresh()
+		local enabled = not getValue or getValue()
+
+		if self.Toggle then
+			self.Toggle:SetValue(enabled)
+		end
+
+		if self.selected then
+			self:SetBorderColor(unpack(TILE.selectedBorder))
+			self:SetCenterColor(unpack(TILE.selectedCenter))
+		else
+			self:SetBorderColor(unpack(INSET_BORDER))
+			self:SetCenterColor(unpack(TILE.center))
+		end
+
+		self.Icon:SetDesaturated(not enabled)
+		self.Icon:SetAlpha(enabled and 1 or TILE.offAlpha)
+		self.Label:SetFontObject(enabled and 'GameFontHighlight' or 'GameFontDisable')
+	end
+
+	tile:Refresh()
+
+	return tile
 end
 
 --[[ namespace:ShowMenu(_owner_, _items_) ![](https://img.shields.io/badge/function-blue)
