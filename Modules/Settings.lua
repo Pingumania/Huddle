@@ -3219,6 +3219,7 @@ tabs:SelectTab(1)
 --]]
 local TAB_TEMPLATE = 'TabSystemTopButtonTemplate'
 local TAB_SPACING = 1
+local TAB_ACTIVE_RISE = 6
 
 function ns:CreateTabSystem(parent, labels, onSelect, spacing)
 	assert(type(labels) == 'table', 'arg2 must be a table')
@@ -3226,7 +3227,22 @@ function ns:CreateTabSystem(parent, labels, onSelect, spacing)
 
 	local tabs = CreateFrame('Frame', nil, parent, 'TabSystemTemplate')
 	tabs.tabTemplate = TAB_TEMPLATE
-	tabs.tabPool = CreateFramePool('BUTTON', tabs, TAB_TEMPLATE)
+	tabs.tabPool = CreateFramePool('BUTTON', tabs, TAB_TEMPLATE, nil, nil, function(tab)
+		tab.selectedFontObject = GameFontHighlight
+		tab.unselectedFontObject = GameFontNormal
+		tab.textPadding = 20
+		tab:SetNormalFontObject(GameFontNormal)
+		tab:SetHighlightFontObject(GameFontHighlight)
+
+		local SetTabHeight = tab.SetTabHeight
+
+		function tab:SetTabHeight(height)
+			SetTabHeight(self, height)
+			self.LeftActive:SetHeight(height + TAB_ACTIVE_RISE)
+			self.MiddleActive:SetHeight(height + TAB_ACTIVE_RISE)
+			self.RightActive:SetHeight(height + TAB_ACTIVE_RISE)
+		end
+	end)
 	tabs.spacing = spacing or TAB_SPACING
 	tabs:SetTabSelectedCallback(function(index)
 		onSelect(index)
