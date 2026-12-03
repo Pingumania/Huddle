@@ -2644,6 +2644,110 @@ function ns:CreateIconTile(parent, label, onClick, getValue, setValue)
 	return tile
 end
 
+--[[ namespace:CreateIconSequence(_parent_, _onClick_) ![](https://img.shields.io/badge/function-blue)
+Creates a row of numbered icon slots with arrows between them, for showing an ordered list of icons.
+The first slot has a gold border. `onClick` is called as `onClick(slot, key)` when a slot is clicked.
+
+`sequence:SetEntries(entries)` fills the row. Each entry is `{ key = ..., SetIcon = function(texture) }`;
+`SetIcon` draws that entry's icon onto the slot's texture. The sequence resizes to fit its slots.
+
+Usage:
+```lua
+local sequence = namespace:CreateIconSequence(row, function(slot, key)
+	ShowSlotMenu(slot, key)
+end)
+sequence:SetEntries({ { key = 'combat', SetIcon = function(texture) texture:SetAtlas('UI-HUD-UnitFrame-Player-CombatIcon') end } })
+```
+--]]
+local SEQUENCE = {
+	slotSize = 28,
+	iconInset = 4,
+	arrowWidth = 9,
+	arrowHeight = 18,
+	arrowGap = 4,
+	numberInset = 3,
+	firstBorder = { 1, 0.82, 0, 1 },
+	center = { 0, 0, 0, 0.6 },
+}
+
+function ns:CreateIconSequence(parent, onClick)
+	ns:ArgCheck(onClick, 2, 'function')
+
+	local sequence = CreateFrame('Frame', nil, parent)
+	local slots, arrows = {}, {}
+
+	sequence:SetSize(1, SEQUENCE.slotSize)
+
+	local function GetSlot(index)
+		local slot = slots[index]
+		local arrow
+
+		if slot then
+			return slot, arrows[index]
+		end
+
+		slot = CreateFrame('Button', nil, sequence)
+		Mixin(slot, NineSlicePanelMixin)
+		NineSliceUtil.ApplyLayout(slot, PANEL_LAYOUT)
+		slot:SetSize(SEQUENCE.slotSize, SEQUENCE.slotSize)
+		slot:SetCenterColor(unpack(SEQUENCE.center))
+		slot:SetScript('OnClick', function(self)
+			onClick(self, self.key)
+		end)
+
+		local highlight = slot:CreateTexture(nil, 'HIGHLIGHT')
+		highlight:SetColorTexture(1, 1, 1, CHIP_HIGHLIGHT_ALPHA)
+		highlight:SetPoint('TOPLEFT', CHIP_HIGHLIGHT_INSET, -CHIP_HIGHLIGHT_INSET)
+		highlight:SetPoint('BOTTOMRIGHT', -CHIP_HIGHLIGHT_INSET, CHIP_HIGHLIGHT_INSET)
+
+		slot.Icon = slot:CreateTexture(nil, 'ARTWORK')
+		slot.Icon:SetPoint('TOPLEFT', SEQUENCE.iconInset, -SEQUENCE.iconInset)
+		slot.Icon:SetPoint('BOTTOMRIGHT', -SEQUENCE.iconInset, SEQUENCE.iconInset)
+
+		slot.Number = slot:CreateFontString(nil, 'OVERLAY', 'NumberFontNormalSmall')
+		slot.Number:SetPoint('BOTTOMRIGHT', -SEQUENCE.numberInset, SEQUENCE.numberInset)
+		slot.Number:SetText(index)
+
+		arrow = sequence:CreateTexture(nil, 'ARTWORK')
+		arrow:SetTexture(PANEL_ART_PATH .. 'minimal-sliderbar-button-right')
+		arrow:SetTexCoord(0, 9 / 16, 0, 18 / 32)
+		arrow:SetSize(SEQUENCE.arrowWidth, SEQUENCE.arrowHeight)
+
+		if index == 1 then
+			slot:SetPoint('LEFT')
+		else
+			arrow:SetPoint('LEFT', slots[index - 1], 'RIGHT', SEQUENCE.arrowGap, 0)
+			slot:SetPoint('LEFT', arrow, 'RIGHT', SEQUENCE.arrowGap, 0)
+		end
+
+		slots[index], arrows[index] = slot, arrow
+
+		return slot, arrow
+	end
+
+	function sequence:SetEntries(entries)
+		local slot, arrow
+
+		for index, entry in ipairs(entries) do
+			slot, arrow = GetSlot(index)
+			slot.key = entry.key
+			slot:SetBorderColor(unpack(index == 1 and SEQUENCE.firstBorder or INSET_BORDER))
+			entry.SetIcon(slot.Icon)
+			slot:Show()
+			arrow:SetShown(index > 1)
+		end
+
+		for index = #entries + 1, #slots do
+			slots[index]:Hide()
+			arrows[index]:Hide()
+		end
+
+		self:SetWidth(math.max(1, #entries * SEQUENCE.slotSize + math.max(0, #entries - 1) * (SEQUENCE.arrowWidth + 2 * SEQUENCE.arrowGap)))
+	end
+
+	return sequence
+end
+
 --[[ namespace:ShowMenu(_owner_, _items_) ![](https://img.shields.io/badge/function-blue)
 Opens a context menu at `owner` with one button per entry of `items`, an array of
 `{text = ..., func = ...}`. `func` is called when its button is clicked.
