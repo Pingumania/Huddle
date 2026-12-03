@@ -2223,7 +2223,7 @@ function ns:CreateSettingsHeader(parent, title)
 	local header = CreateFrame('Frame', nil, parent)
 	header:SetPoint('TOPLEFT')
 	header:SetPoint('TOPRIGHT')
-	header:SetHeight(HEADER_HEIGHT)
+	ns:SetHeight(header, HEADER_HEIGHT)
 
 	header.Title = header:CreateFontString(nil, 'ARTWORK', 'GameFontHighlightHuge')
 	header.Title:SetPoint('TOPLEFT', HEADER_TITLE_X, HEADER_TITLE_Y)
@@ -2330,8 +2330,8 @@ function ns:CreateSectionHeader(parent, title)
 end
 
 --[[ namespace:CreateSectionCard(_parent_, _title_[, _onToggle_]) ![](https://img.shields.io/badge/function-blue)
-Creates a collapsible card that groups the options of one section: a marble inset box with an
-expand-list header strip carrying `title` and the expand arrow. Clicking the header collapses or
+Creates a collapsible card that groups the options of one section: a marble box in the tooltip
+border whose top is a header strip, lit gold under the mouse, carrying `title` and a gold chevron. Clicking the header collapses or
 expands it, then calls `onToggle(card, collapsed)` so the caller can lay out the page again.
 
 The card carries `Header`, `Title` and `Body`. Put the section's rows into `Body`, then call
@@ -2350,19 +2350,33 @@ card:SetButtons({ namespace:CreateIconButton(card.Header, namespace.ICON_COPY, S
 card:SetBodyHeight(170)
 ```
 --]]
-local SECTION_CARD_SLICE = 6
-local SECTION_CARD_BACKGROUND = 'Interface\\FrameGeneral\\UI-Background-Marble'
-local SECTION_STRIP_INSET = 3
-local SECTION_STRIP_HEIGHT = 26
-local SECTION_STRIP_COORD = 26 / 32
-local SECTION_ARROW_WIDTH = 28
-local SECTION_ARROW_COORD = 28 / 32
-local SECTION_CARD_TITLE_X = 12
-local SECTION_CARD_TITLE_Y = 2
-local SECTION_CARD_BUTTON_GAP = 5
-local SECTION_BODY_TOP = 34
-local SECTION_BODY_BOTTOM = 6
-local SECTION_COLLAPSED_HEIGHT = 32
+local SECTION_CARD = {
+	background = 'Interface\\FrameGeneral\\UI-Background-Marble',
+	headerHeight = 34,
+	titleX = 14,
+	arrowSize = 24,
+	arrowX = -10,
+	buttonGap = 6,
+	bodyTop = 40,
+	divider = { 1, 1, 1, 0.15 },
+	bodyBottom = 6,
+	fill = { 1, 1, 1, 0.035 },
+	edge = { 0.55, 0.55, 0.55, 1 },
+	litFill = { 1, 0.82, 0, 0.07 },
+	litEdge = { 1, 0.82, 0, 1 },
+	cardSlice = 7,
+	cardOutset = 3,
+}
+
+local function TooltipBorder(parent, subLevel)
+	local texture = parent:CreateTexture(nil, 'BORDER', nil, subLevel)
+	texture:SetTexture(PANEL_ART_PATH .. 'tooltip-border')
+	texture:SetTextureSliceMargins(SECTION_CARD.cardSlice, SECTION_CARD.cardSlice, SECTION_CARD.cardSlice, SECTION_CARD.cardSlice)
+	ns:SetPoint(texture, 'TOPLEFT', parent, 'TOPLEFT', -SECTION_CARD.cardOutset, SECTION_CARD.cardOutset)
+	ns:SetPoint(texture, 'BOTTOMRIGHT', parent, 'BOTTOMRIGHT', SECTION_CARD.cardOutset, -SECTION_CARD.cardOutset)
+
+	return texture
+end
 
 function ns:CreateSectionCard(parent, title, onToggle)
 	ns:ArgCheck(title, 2, 'string')
@@ -2371,42 +2385,51 @@ function ns:CreateSectionCard(parent, title, onToggle)
 	card:SetFrameLevel(parent:GetFrameLevel())
 	card.bodyHeight = 0
 
-	local background = card:CreateTexture(nil, 'BACKGROUND', nil, -5)
-	background:SetTexture(SECTION_CARD_BACKGROUND, 'REPEAT', 'REPEAT')
-	background:SetHorizTile(true)
-	background:SetVertTile(true)
-	background:SetAllPoints()
+	card.Background = card:CreateTexture(nil, 'BACKGROUND', nil, -5)
+	card.Background:SetTexture(SECTION_CARD.background, 'REPEAT', 'REPEAT')
+	card.Background:SetHorizTile(true)
+	card.Background:SetVertTile(true)
+	card.Background:SetAllPoints()
 
-	local border = card:CreateTexture(nil, 'BORDER', nil, -5)
-	border:SetTexture(PANEL_ART_PATH .. 'inset-frame')
-	border:SetTextureSliceMargins(SECTION_CARD_SLICE, SECTION_CARD_SLICE, SECTION_CARD_SLICE, SECTION_CARD_SLICE)
-	border:SetAllPoints()
+	card.outset = SECTION_CARD.cardOutset
+	card.Border = TooltipBorder(card, -5)
 
 	card.Header = CreateFrame('Button', nil, card)
-	card.Header:SetPoint('TOPLEFT', SECTION_STRIP_INSET, -SECTION_STRIP_INSET)
-	card.Header:SetPoint('TOPRIGHT', -SECTION_STRIP_INSET, -SECTION_STRIP_INSET)
-	card.Header:SetHeight(SECTION_STRIP_HEIGHT)
+	card.Header:SetPoint('TOPLEFT')
+	card.Header:SetPoint('TOPRIGHT')
+	ns:SetHeight(card.Header, SECTION_CARD.headerHeight)
 
-	local strip = card.Header:CreateTexture(nil, 'ARTWORK')
-	strip:SetTexture(PANEL_ART_PATH .. 'options-listexpand-middle')
-	strip:SetTexCoord(0, 1, 0, SECTION_STRIP_COORD)
-	strip:SetAllPoints()
+	card.HeaderFill = card:CreateTexture(nil, 'BACKGROUND')
+	card.HeaderFill:SetAllPoints(card.Header)
+
+	card.Divider = card:CreateTexture(nil, 'BACKGROUND', nil, 1)
+	card.Divider:SetColorTexture(unpack(SECTION_CARD.divider))
+	card.Divider:SetPoint('BOTTOMLEFT', card.Header)
+	card.Divider:SetPoint('BOTTOMRIGHT', card.Header)
+	ns:SetPixelHeight(card.Divider)
 
 	card.Arrow = card.Header:CreateTexture(nil, 'OVERLAY')
-	card.Arrow:SetPoint('RIGHT')
-	card.Arrow:SetSize(SECTION_ARROW_WIDTH, SECTION_STRIP_HEIGHT)
+	card.Arrow:SetTexture(PANEL_ART_PATH .. 'renown-arrow')
+	card.Arrow:SetSize(SECTION_CARD.arrowSize, SECTION_CARD.arrowSize)
+	card.Arrow:SetPoint('RIGHT', SECTION_CARD.arrowX, 0)
 
-	card.Title = card.Header:CreateFontString(nil, 'OVERLAY', 'GameFontNormalMed2')
-	card.Title:SetPoint('LEFT', SECTION_CARD_TITLE_X, SECTION_CARD_TITLE_Y)
+	card.Title = card.Header:CreateFontString(nil, 'OVERLAY', 'GameFontHighlightLarge')
+	card.Title:SetPoint('LEFT', SECTION_CARD.titleX, 0)
 	card.Title:SetText(title)
 
 	card.Body = CreateFrame('Frame', nil, card)
-	card.Body:SetPoint('TOPLEFT', 0, -SECTION_BODY_TOP)
-	card.Body:SetPoint('BOTTOMRIGHT', 0, SECTION_BODY_BOTTOM)
+	ns:SetPoint(card.Body, 'TOPLEFT', card, 'TOPLEFT', 0, -SECTION_CARD.bodyTop)
+	ns:SetPoint(card.Body, 'BOTTOMRIGHT', card, 'BOTTOMRIGHT', 0, SECTION_CARD.bodyBottom)
+
+	function card:PaintHeader()
+		self.HeaderFill:SetColorTexture(unpack(self.lit and SECTION_CARD.litFill or SECTION_CARD.fill))
+		self.Border:SetVertexColor(unpack(self.lit and SECTION_CARD.litEdge or SECTION_CARD.edge))
+		self.Divider:SetShown(not self.collapsed)
+	end
 
 	function card:UpdateHeight()
 		self.Body:SetShown(not self.collapsed)
-		self:SetHeight(self.collapsed and SECTION_COLLAPSED_HEIGHT or SECTION_BODY_TOP + self.bodyHeight + SECTION_BODY_BOTTOM)
+		ns:SetHeight(self, self.collapsed and SECTION_CARD.headerHeight or SECTION_CARD.bodyTop + self.bodyHeight + SECTION_CARD.bodyBottom)
 	end
 
 	function card:SetBodyHeight(height)
@@ -2416,8 +2439,8 @@ function ns:CreateSectionCard(parent, title, onToggle)
 
 	function card:SetCollapsed(collapsed)
 		self.collapsed = collapsed
-		self.Arrow:SetTexture(PANEL_ART_PATH .. (collapsed and 'options-listexpand-right' or 'options-listexpand-right-expanded'))
-		self.Arrow:SetTexCoord(0, SECTION_ARROW_COORD, 0, SECTION_STRIP_COORD)
+		self.Arrow:SetRotation(collapsed and 0 or -math.pi / 2)
+		self:PaintHeader()
 		self:UpdateHeight()
 	end
 
@@ -2426,7 +2449,7 @@ function ns:CreateSectionCard(parent, title, onToggle)
 	end
 
 	function card:SetButtons(buttons)
-		ns:AlignButtons(buttons, 'RIGHT', -SECTION_ARROW_WIDTH - SECTION_CARD_BUTTON_GAP, 0)
+		ns:AlignButtons(buttons, 'RIGHT', SECTION_CARD.arrowX - SECTION_CARD.arrowSize - SECTION_CARD.buttonGap, 0)
 	end
 
 	card.Header:SetScript('OnClick', function()
@@ -2435,6 +2458,14 @@ function ns:CreateSectionCard(parent, title, onToggle)
 		if onToggle then
 			onToggle(card, card.collapsed)
 		end
+	end)
+	card.Header:SetScript('OnEnter', function()
+		card.lit = true
+		card:PaintHeader()
+	end)
+	card.Header:SetScript('OnLeave', function()
+		card.lit = false
+		card:PaintHeader()
 	end)
 
 	card:SetCollapsed(false)
