@@ -313,8 +313,7 @@ local function registerSetting(category, savedvariable, info)
 	return initializer, setting
 end
 
-local function createCanvasSection(parent, info, relayout)
-	local data = {name = info.title, expanded = not not info.expanded}
+local function createExpandableSection(parent, info, relayout, data)
 	local initializer = Settings.CreateElementInitializer('SettingsExpandableSectionTemplate', data)
 	local row = CreateFrame('EventFrame', nil, parent, 'SettingsExpandableSectionTemplate')
 	row.Button:SetPoint('TOPRIGHT', -6, 0)
@@ -366,6 +365,43 @@ local function createCanvasSection(parent, info, relayout)
 	return row, data
 end
 
+local function createCanvasSection(parent, info, relayout, cards)
+	local data = {name = info.title, expanded = not not info.expanded}
+	if not cards then
+		return createExpandableSection(parent, info, relayout, data)
+	end
+
+	local card = ns:CreateSectionCard(parent, info.title, function(_, collapsed)
+		data.expanded = not collapsed
+		relayout()
+	end)
+	card.huddleCard = true
+
+	if info.createContent then
+		card.huddleBody = info.createContent(card.Body)
+		card.huddleBody:SetParent(card.Body)
+		card.huddleBody:ClearAllPoints()
+		card.huddleBody:SetPoint('TOPLEFT')
+		card.huddleBody:SetPoint('TOPRIGHT')
+	end
+
+	card:SetCollapsed(not data.expanded)
+
+	if info.tooltip then
+		card.Header:HookScript('OnEnter', function(self)
+			SettingsTooltip:SetOwner(self, 'ANCHOR_RIGHT', -10, 0)
+			Settings.InitTooltip(info.title, info.tooltip)
+			SettingsTooltip:Show()
+		end)
+
+		card.Header:HookScript('OnLeave', function()
+			SettingsTooltip:Hide()
+		end)
+	end
+
+	return card, data
+end
+
 local DESCRIPTION_INSET = 7
 
 local function createCanvasDescription(parent, info)
@@ -408,7 +444,9 @@ local function createCanvasPreview(parent, info)
 	return row
 end
 
-local function renderCanvasSettings(canvas, category, savedvariable, settings)
+local function renderCanvasSettings(canvas, category, savedvariable, settings, style)
+	local padLeft = style and style.padLeft or CANVAS_PAD_LEFT
+	local padRight = style and style.padRight or 0
 	local scroll = CreateFrame('ScrollFrame', nil, canvas)
 	scroll:SetPoint('TOPLEFT', canvas:GetParent().Header, 'BOTTOMLEFT', CANVAS_SCROLL_INSET, CANVAS_SCROLL_Y)
 	scroll:SetPoint('BOTTOMRIGHT', canvas:GetParent(), 'BOTTOMRIGHT', CANVAS_SCROLL_RIGHT, CANVAS_SCROLL_Y)
@@ -482,19 +520,48 @@ local function renderCanvasSettings(canvas, category, savedvariable, settings)
 		return blocks
 	end
 
+	local function placeRow(row, x, y, columnWidth)
+		row:ClearAllPoints()
+		row:SetPoint('TOPLEFT', x, -y)
+
+		if columnWidth then
+			row:SetWidth(columnWidth)
+		else
+			row:SetPoint('TOPRIGHT', -padRight, -y)
+		end
+	end
+
+	local function placeCard(block, x, y, columnWidth)
+		local card = block[1]
+		local height = 0
+
+		placeRow(card, x, y, columnWidth)
+
+		if card.huddleBody then
+			height = card.huddleBody:GetHeight()
+		end
+
+		for index = 2, #block do
+			local row = block[index]
+			placeRow(row, x, y + card:GetBodyTop() + height, columnWidth)
+			row:SetFrameLevel(card:GetFrameLevel() + 2)
+			height = height + row:GetHeight() + (index < #block and CANVAS_SPACING or 0)
+		end
+
+		card:SetBodyHeight(height)
+
+		return card:GetHeight()
+	end
+
 	local function placeBlock(block, x, y, columnWidth)
+		if block[1].huddleCard then
+			return placeCard(block, x, y, columnWidth)
+		end
+
 		local height = 0
 
 		for _, row in ipairs(block) do
-			row:ClearAllPoints()
-			row:SetPoint('TOPLEFT', x, -(y + height))
-
-			if columnWidth then
-				row:SetWidth(columnWidth)
-			else
-				row:SetPoint('TOPRIGHT', 0, -(y + height))
-			end
-
+			placeRow(row, x, y + height, columnWidth)
 			height = height + row:GetHeight() + CANVAS_SPACING
 		end
 
@@ -502,7 +569,7 @@ local function renderCanvasSettings(canvas, category, savedvariable, settings)
 	end
 
 	function relayout()
-		local width = content:GetWidth() - CANVAS_PAD_LEFT
+		local width = content:GetWidth() - padLeft - padRight
 		local columnWidth = (width - CANVAS_COLUMN_GAP) / 2
 
 		local visible = {}
@@ -525,14 +592,14 @@ local function renderCanvasSettings(canvas, category, savedvariable, settings)
 
 		for _, block in ipairs(collectBlocks(visible)) do
 			if columnWidth > 0 and block.columns == 2 then
-				local x = CANVAS_PAD_LEFT + (column - 1) * (columnWidth + CANVAS_COLUMN_GAP)
+				local x = padLeft + (column - 1) * (columnWidth + CANVAS_COLUMN_GAP)
 				local height = placeBlock(block, x, columnOffsets[column], columnWidth)
 
 				columnOffsets[column] = columnOffsets[column] + height + CANVAS_SPACING
 				column = column == 1 and 2 or 1
 			else
 				local y = math.max(columnOffsets[1], columnOffsets[2])
-				local height = placeBlock(block, CANVAS_PAD_LEFT, y)
+				local height = placeBlock(block, padLeft, y)
 
 				columnOffsets[1] = y + height + CANVAS_SPACING
 				columnOffsets[2] = columnOffsets[1]
@@ -663,7 +730,7 @@ local function renderCanvasSettings(canvas, category, savedvariable, settings)
 			ns:ArgCheck(info.title, 3, 'string')
 			assert(info.createContent or info.settings, 'a section needs either createContent or settings')
 
-			row, sectionState = createCanvasSection(content, info, onSectionToggled)
+			row, sectionState = createCanvasSection(content, info, onSectionToggled, style and style.cards)
 
 			if info.key then
 				local setting = createSetting(category, savedvariable, {
@@ -675,13 +742,15 @@ local function renderCanvasSettings(canvas, category, savedvariable, settings)
 
 				settingsByKey[info.key] = setting
 
+				local header = row.Button or row.Header
+				local label = row.Button and row.Button.Text or row.Title
 				local checkbox = CreateFrame('CheckButton', nil, row, 'SettingsCheckboxTemplate')
 				checkbox:SetScale(SECTION_TOGGLE_SCALE)
-				checkbox:SetPoint('LEFT', row.Button, 'LEFT', SECTION_TOGGLE_INSET, 2)
-				checkbox:SetFrameLevel(row.Button:GetFrameLevel() + 1)
+				checkbox:SetPoint('LEFT', header, 'LEFT', SECTION_TOGGLE_INSET, row.Button and 2 or 0)
+				checkbox:SetFrameLevel(header:GetFrameLevel() + 1)
 
-				row.Button.Text:ClearAllPoints()
-				row.Button.Text:SetPoint('LEFT', checkbox, 'RIGHT', SECTION_LABEL_GAP, 0)
+				label:ClearAllPoints()
+				label:SetPoint('LEFT', checkbox, 'RIGHT', SECTION_LABEL_GAP, 0)
 
 				checkbox:Init(setting:GetValue())
 				checkbox:RegisterCallback('OnValueChanged', function(_, value)
@@ -1339,6 +1408,97 @@ function ns:RegisterSettings(savedvariable, settings)
 	end)
 end
 
+--[[ namespace:RegisterSettingsWindow(_savedvariable_, _settings_[, _width_][, _height_]) ![](https://img.shields.io/badge/function-blue)
+Like `namespace:RegisterSettings`, but draws the `settings` in a standalone movable window instead of
+Blizzard's settings panel. The settings panel keeps an entry with a button that opens the window, and
+`namespace:OpenSettings()` toggles the window.
+
+The `settings` are identical to that of `namespace:RegisterSettings`.
+--]]
+local HEADER_HEIGHT = 50
+local HEADER_TITLE_X, HEADER_TITLE_Y = 7, -22
+local HEADER_BUTTON_X, HEADER_BUTTON_Y = -36, -16
+local HEADER_BUTTON_WIDTH, HEADER_BUTTON_HEIGHT = 96, 22
+local HEADER_BUTTON_GAP = 4
+
+local WINDOW = {
+	width = 640,
+	height = 560,
+	insetX = 8,
+	insetTop = 24,
+	insetBottom = 6,
+	buttonWidth = 200,
+	buttonHeight = 22,
+	buttonY = -70,
+	padLeft = 27,
+	padRight = 8,
+	titleInset = 12,
+}
+
+local settingsHandler
+function ns:RegisterSettingsWindow(savedvariable, settings, width, height)
+	ns:ArgCheck(savedvariable, 1, 'string')
+	ns:ArgCheck(settings, 2, 'table')
+
+	settings = visibleSettings(settings)
+
+	whenLoaded(function()
+		local title = C_AddOns.GetAddOnMetadata(ADDON_NAME, 'Title')
+
+		local window = CreateFrame('Frame', ADDON_NAME .. 'SettingsWindow', UIParent, 'DefaultPanelFlatTemplate')
+		window:SetSize(width or WINDOW.width, height or WINDOW.height)
+		window:SetPoint('CENTER')
+		window:SetFrameStrata('HIGH')
+		window:SetToplevel(true)
+		window:EnableMouse(true)
+		window:SetTitle(title)
+		window:Hide()
+		ns:SetFrameMoveable(window)
+		CreateFrame('Button', nil, window, 'UIPanelCloseButtonDefaultAnchors')
+		table.insert(UISpecialFrames, window:GetName())
+
+		local frame, canvas = createCanvas(SETTINGS)
+		frame:SetParent(window)
+		frame:SetPoint('TOPLEFT', WINDOW.insetX, -WINDOW.insetTop)
+		frame:SetPoint('BOTTOMRIGHT', -WINDOW.insetX, WINDOW.insetBottom)
+		frame:Show()
+
+		if not _G[savedvariable] then
+			_G[savedvariable] = {}
+		end
+
+		renderCanvasSettings(canvas, Settings.RegisterCanvasLayoutCategory(frame, title), savedvariable, settings, {cards = true, padLeft = WINDOW.padLeft, padRight = WINDOW.padRight})
+
+		local header, left, right = frame.Header, CANVAS_SCROLL_INSET + WINDOW.padLeft, WINDOW.padRight - CANVAS_SCROLL_RIGHT
+		header.Title:SetPoint('TOPLEFT', frame, 'TOPLEFT', left + WINDOW.titleInset, HEADER_TITLE_Y)
+		header.DefaultsButton:ClearAllPoints()
+		header.DefaultsButton:SetPoint('RIGHT', frame, 'TOPRIGHT', -right - WINDOW.titleInset, HEADER_TITLE_Y - header.Title:GetStringHeight() / 2)
+		header.Divider:ClearAllPoints()
+		header.Divider:SetPoint('TOPLEFT', frame, 'TOPLEFT', left, -HEADER_HEIGHT)
+		header.Divider:SetPoint('TOPRIGHT', frame, 'TOPRIGHT', -right, -HEADER_HEIGHT)
+
+		local stub = CreateFrame('Frame')
+		stub:Hide()
+		stub.Header = ns:CreateSettingsHeader(stub, title)
+		local button = CreateFrame('Button', nil, stub, 'UIPanelButtonTemplate')
+		button:SetPoint('TOPLEFT', CANVAS_PAD_LEFT, WINDOW.buttonY)
+		button:SetSize(WINDOW.buttonWidth, WINDOW.buttonHeight)
+		button:SetText(SETTINGS)
+		button:SetScript('OnClick', function()
+			SettingsPanel:Close(true)
+			window:Show()
+		end)
+
+		local category = Settings.RegisterCanvasLayoutCategory(stub, title)
+		Settings.RegisterAddOnCategory(category)
+		settingsCategoryID = category:GetID()
+
+		settingsHandler = settingsHandler or function()
+			window:SetShown(not window:IsShown())
+		end
+	end)
+end
+
 --[[ namespace:RegisterSubSettings(_name_, _settings_) ![](https://img.shields.io/badge/function-blue)
 Registers a set of `settings` as a sub-category. `name` must be unique.
 Its values are stored in the main savedvariables, next to the root settings.
@@ -1378,7 +1538,6 @@ end
 --[[ namespace:SetSettingsHandler(_callback_) ![](https://img.shields.io/badge/function-blue)
 Replaces what `namespace:OpenSettings()` does with `callback`, for addons with their own settings window.
 --]]
-local settingsHandler
 function ns:SetSettingsHandler(callback)
 	ns:ArgCheck(callback, 1, 'function')
 	settingsHandler = callback
@@ -2213,11 +2372,6 @@ local header = namespace:CreateSettingsHeader(frame, 'ManiaUF')
 header.DefaultsButton:Show()
 ```
 --]]
-local HEADER_HEIGHT = 50
-local HEADER_TITLE_X, HEADER_TITLE_Y = 7, -22
-local HEADER_BUTTON_X, HEADER_BUTTON_Y = -36, -16
-local HEADER_BUTTON_WIDTH, HEADER_BUTTON_HEIGHT = 96, 22
-local HEADER_BUTTON_GAP = 4
 
 function ns:CreateSettingsHeader(parent, title)
 	local header = CreateFrame('Frame', nil, parent)
@@ -2243,9 +2397,9 @@ function ns:CreateSettingsHeader(parent, title)
 	header.ReloadButton:SetScript('OnClick', ReloadUI)
 	header.ReloadButton:Hide()
 
-	local divider = header:CreateTexture(nil, 'ARTWORK')
-	divider:SetAtlas('Options_HorizontalDivider', TextureKitConstants.UseAtlasSize)
-	divider:SetPoint('TOP', 0, -HEADER_HEIGHT)
+	header.Divider = header:CreateTexture(nil, 'ARTWORK')
+	header.Divider:SetAtlas('Options_HorizontalDivider', TextureKitConstants.UseAtlasSize)
+	header.Divider:SetPoint('TOP', 0, -HEADER_HEIGHT)
 
 	return header
 end
@@ -2430,6 +2584,10 @@ function ns:CreateSectionCard(parent, title, onToggle)
 	function card:UpdateHeight()
 		self.Body:SetShown(not self.collapsed)
 		ns:SetHeight(self, self.collapsed and SECTION_CARD.headerHeight or SECTION_CARD.bodyTop + self.bodyHeight + SECTION_CARD.bodyBottom)
+	end
+
+	function card:GetBodyTop()
+		return SECTION_CARD.bodyTop
 	end
 
 	function card:SetBodyHeight(height)
