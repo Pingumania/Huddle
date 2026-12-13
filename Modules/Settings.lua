@@ -2056,8 +2056,8 @@ function ns:CreateSlider(parent, minValue, maxValue, valueStep, getValue, setVal
 end
 
 --[[ namespace:CreateAnchorPicker(_parent_, _getValue_, _setValue_, _minValue_, _maxValue_[, _points_]) ![](https://img.shields.io/badge/function-blue)
-Creates an anchor control on one line: a 3x3 grid of anchor points, each naming its point in a
-tooltip, then X and Y steppers with a number field each. `getValue` returns `point, x, y`; `setValue(point, x, y)` stores
+Creates an anchor control: a 3x3 grid of anchor points, each naming its point in a
+tooltip, then X and Y steppers with a number field each, stacked beside the grid. `getValue` returns `point, x, y`; `setValue(point, x, y)` stores
 them. X and Y are clamped to `minValue`..`maxValue`. `points`, if given, is an array of the anchor
 points to offer; the other dots are hidden.
 
@@ -2088,9 +2088,11 @@ local ANCHOR_DOT_ALPHA = 0.55
 local ANCHOR_DISABLED_ALPHA = 0.5
 local ANCHOR_TEXT_GAP = 16
 local ANCHOR_AXIS_WIDTH = 112
+local ANCHOR_AXIS_OFFSET = 13
+local ANCHOR_LABEL_WIDTH = 12
 local ANCHOR_STEPPER_GAP = 4
 local ANCHOR_INPUT_WIDTH = 44
-local ANCHOR_PICKER_WIDTH = ANCHOR_GRID_SIZE + ANCHOR_TEXT_GAP + 2 * ANCHOR_AXIS_WIDTH
+local ANCHOR_PICKER_WIDTH = ANCHOR_GRID_SIZE + ANCHOR_TEXT_GAP + ANCHOR_AXIS_WIDTH
 
 function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue, points)
 	ns:ArgCheck(getValue, 2, 'function')
@@ -2156,7 +2158,6 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue, p
 
 	for axis = 1, 2 do
 		label = picker:CreateFontString(nil, 'OVERLAY', 'GameFontNormal')
-		label:SetPoint('LEFT', grid, 'RIGHT', ANCHOR_TEXT_GAP + (axis - 1) * ANCHOR_AXIS_WIDTH, 0)
 		label:SetText(axis == 1 and 'X' or 'Y')
 
 		input = ns:CreateEditBox(picker, function()
@@ -2178,7 +2179,8 @@ function ns:CreateAnchorPicker(parent, getValue, setValue, minValue, maxValue, p
 		back:SetSize(11, 19)
 		back:SetNormalTexture(PANEL_ART_PATH .. 'minimal-sliderbar-button-left')
 		back:GetNormalTexture():SetTexCoord(0, 11 / 16, 0, 19 / 32)
-		back:SetPoint('LEFT', label, 'RIGHT', ANCHOR_STEPPER_GAP, 0)
+		back:SetPoint('LEFT', grid, 'RIGHT', ANCHOR_TEXT_GAP + ANCHOR_LABEL_WIDTH + ANCHOR_STEPPER_GAP, axis == 1 and ANCHOR_AXIS_OFFSET or -ANCHOR_AXIS_OFFSET)
+		label:SetPoint('CENTER', back, 'LEFT', -ANCHOR_STEPPER_GAP - ANCHOR_LABEL_WIDTH / 2, 0)
 		input:SetPoint('LEFT', back, 'RIGHT', ANCHOR_STEPPER_GAP + 4, 0)
 
 		forward = CreateFrame('Button', nil, picker)
