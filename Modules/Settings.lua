@@ -231,17 +231,29 @@ local function resolveLink(info)
 		value = {value}
 	end
 
+	local link
 	if info.requires then
-		return {key = info.requires, gated = true, indent = true, value = value}
+		link = {key = info.requires, gated = true, indent = true, value = value}
 	elseif info.gatedBy then
-		return {key = info.gatedBy, gated = true, value = value}
+		link = {key = info.gatedBy, gated = true, value = value}
 	elseif info.parent then
-		return {key = info.parent, indent = true}
+		link = {key = info.parent, indent = true}
 	end
+
+	if info.enabled then
+		link = link or {}
+		link.enabled = info.enabled
+	end
+
+	return link
 end
 
 local function isChainEnabled(links, settingsByKey, link)
 	while link do
+		if link.enabled and not link.enabled() then
+			return false
+		end
+
 		if link.gated then
 			local setting = settingsByKey[link.key]
 			if not setting then
@@ -1103,7 +1115,7 @@ end
 
 local function applyDependencies(settings, keys, initializers, links, settingsByKey)
 	for key, link in next, links do
-		assert(not not keys[link.key], string.format("setting '%s' can't depend on invalid setting '%s'", key, link.key))
+		assert(not link.key or keys[link.key], string.format("setting '%s' can't depend on invalid setting '%s'", key, link.key))
 
 		if link.gated and link.value == nil then
 			assert(settings[keys[link.key]].type == 'toggle', string.format("setting '%s' can't depend on a non-toggle setting", key))
@@ -1269,6 +1281,7 @@ ns:RegisterSettings('MyAddOnDB', {
 		parent = 'mySlider', -- (optional) set another setting as its parent (indents this setting)
 		gatedBy = 'myToggle', -- (optional) like "requires", but without indenting this setting
 		requiresValue = 'key1', -- (optional) with requires/gatedBy, enabled only while that setting has this value, or one of a list of values; any setting type
+		enabled = function() return true end, -- (optional) disables this setting while it returns false; any setting type
 	},
 	{
 		key = 'myColor',
