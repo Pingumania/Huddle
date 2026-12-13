@@ -94,6 +94,10 @@ end)
 
 if EditModeManagerFrame then
 	EventRegistry:RegisterCallback('EditMode.Enter', function()
+		if InCombatLockdown() then
+			return
+		end
+
 		keyFrame:SetPropagateKeyboardInput(true)
 		keyFrame:Show()
 	end, 'HuddleEditModeSelections')
