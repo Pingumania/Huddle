@@ -161,7 +161,7 @@ local CANVAS_LABEL_X = -85
 local CANVAS_CONTROL_ANCHORS = {
 	toggle = {key = 'Checkbox', x = -80, y = 0},
 	toggleWithButton = {key = 'Checkbox', x = -80, y = 0},
-	slider = {key = 'SliderWithSteppers', x = -80, y = 3},
+	slider = {key = 'SliderWithSteppers', x = -80, y = 0},
 	menu = {key = 'Control', x = -48, y = 3},
 	color = {key = 'ColorSwatch', x = -73, y = 0},
 	custom = {key = 'customControl', x = -48, y = 3},
@@ -557,6 +557,9 @@ local function renderCanvasSettings(canvas, category, savedvariable, settings, s
 			local row = block[index]
 			placeRow(row, x, y + card:GetBodyTop() + height, columnWidth)
 			row:SetFrameLevel(card:GetFrameLevel() + 2)
+			if row.Tooltip and row.Tooltip.HoverBackground then
+				row.Tooltip.HoverBackground:SetAllPoints(row)
+			end
 			height = height + row:GetHeight() + (index < #block and CANVAS_SPACING or 0)
 		end
 
