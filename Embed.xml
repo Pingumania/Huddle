@@ -9,6 +9,7 @@
 	<Script file='Modules/PixelPerfect.lua'/>
 	<Script file='Modules/Localization.lua'/>
 	<Script file='Modules/Format.lua'/>
+	<Script file='Modules/Font.lua'/>
 	<Script file='Modules/Output.lua'/>
 	<Script file='Modules/Settings.lua'/>
 	<Script file='Modules/EditMode.lua'/>
