@@ -4,7 +4,7 @@ local _, ns = ...
 Checks whether the addon exists and is enabled.
 --]]
 function ns:IsAddOnEnabled(name)
-	return C_AddOns.GetAddOnEnableState(name, UnitName('player')) > 0
+	return C_AddOns.GetAddOnEnableState(name, UnitGUID('player')) > 0
 end
 
 
